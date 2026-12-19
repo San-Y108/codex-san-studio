@@ -11,18 +11,18 @@
 
 ## 2. 校验并解压
 
-从项目发行页获取对应 ZIP 和同版本 `SHA256SUMS.txt`。在下载目录执行适合当前系统的命令，按实际版本和处理器替换文件名。
+从[项目发行页](https://github.com/San-Y108/codex-san-studio/releases/tag/v1.0.4)获取对应 ZIP 和同版本 [SHA256SUMS.txt](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/SHA256SUMS.txt)。在下载目录执行适合当前系统的命令，按实际版本和处理器替换文件名。
 
 macOS 示例
 
 ```sh
-shasum -a 256 San-Studio-v1.0.3-macos-arm64.zip
+shasum -a 256 San-Studio-v1.0.4-macos-arm64.zip
 ```
 
 Windows PowerShell 示例
 
 ```powershell
-Get-FileHash .\San-Studio-v1.0.3-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\San-Studio-v1.0.4-windows-x64.zip -Algorithm SHA256
 ```
 
 核对同名条目的全部散列值。若不一致，停止使用该包。完整解压到独立目录，保留 `San-Studio` 内的目录结构和 `runtime`。发行包自带 Node.js 24.24.0，无需另外安装 Node 或 npm。

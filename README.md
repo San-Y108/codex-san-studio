@@ -1,37 +1,47 @@
 # San Studio for Codex
 
-[English](README.en.md) · [隐私与本机权限](docs/PRIVACY.md) · [安装指南](docs/INSTALL_AGENT.md) · [开源许可与致谢](THIRD_PARTY_NOTICES.md)
+[English](README.en.md) · **[下载最新版](https://github.com/San-Y108/codex-san-studio/releases/latest)** · [安装与排查](docs/INSTALL_AGENT.md) · [隐私说明](docs/PRIVACY.md) · [MIT 许可](LICENSE)
 
-给 Codex 桌面端的输入框加上五个小伙伴、一行用量信息和可折叠的任务浮窗。保留原来的工作区、聊天区、发送和停止按钮。
+给 Codex 桌面端加上五个动态角色、一张用量热力图和可折叠的任务浮窗。你仍然在原来的工作区写消息、选模型、发送和停止任务。
 
-![运行中的任务卡、五个角色与原生输入框，使用示例数据](docs/assets/hero.png)
+![输入框上方的五个角色，以及显示计时、公开计划和最近工具操作的任务浮窗](docs/assets/hero.png)
 
-## 解压后，双击 Start
+## 下载便携版
 
-先安装兼容的 Codex 桌面客户端，登录并使用过一次本地会话。按设备选择便携 ZIP。各平台包已包含 Node.js，无需安装 npm 依赖。源码 ZIP 需要自己准备 Node.js。
+**[v1.0.4 发布页](https://github.com/San-Y108/codex-san-studio/releases/tag/v1.0.4)** · [SHA-256 校验文件](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/SHA256SUMS.txt) · [如何校验](docs/INSTALL_AGENT.md#2-校验并解压)
 
-| 电脑 | 文件名结尾 | 启动文件 |
+先安装兼容的 Codex 桌面端，登录后使用一次本地会话。下表的 ZIP 都自带 Node.js，无需另装 Node、npm 或原版 Powertools。GitHub 的 “Source code” 和文件名带 `source` 的压缩包供开发者使用。
+
+| 你的电脑 | 直接下载 ZIP | 解压后双击 |
 | --- | --- | --- |
-| Mac，Apple 芯片 | `macos-arm64.zip` | `Start.command` |
-| Mac，Intel 芯片 | `macos-x64.zip` | `Start.command` |
-| Windows，Intel / AMD | `windows-x64.zip` | `Start.cmd` |
-| Windows，ARM | `windows-arm64.zip` | `Start.cmd` |
+| Mac · Apple 芯片（M 系列） | [macOS ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-macos-arm64.zip) | `Start.command` |
+| Mac · Intel 处理器 | [macOS x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-macos-x64.zip) | `Start.command` |
+| Windows · Intel / AMD 64 位 | [Windows x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-windows-x64.zip) | `Start.cmd` |
+| Windows · ARM 处理器 | [Windows ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-windows-arm64.zip) | `Start.cmd` |
 
-1. 对照同版本 `SHA256SUMS.txt` [校验下载文件](docs/INSTALL_AGENT.md)，完整解压并打开 `San-Studio` 文件夹。
-2. 如果 Codex 正在运行且尚未启用调试，请等手头工作完成后自行完全退出。双击 **Start**，保留弹出的终端窗口。
-3. 进入本地会话，点输入框下方的「会话」核对标题。双击 **Status** 查看连接与数据状态。新对话还没有请求时，部分数值会留空。
+不确定选哪个？Mac 打开「苹果菜单 → 关于本机」，查看芯片或处理器。Windows 打开「设置 → 系统 → 系统信息」，查看系统类型。暂不支持 Linux。
 
-**想恢复原样时**，在启动终端按 Ctrl+C。客户端保持运行。完全退出客户端可关闭本次调试端口，下次正常打开 Codex 即可。
+## 首次启动
 
-> 这是独立开发的第三方工具。它会通过本机回环调试端口把界面组件加载到 Codex，读取本地会话记录。只建议在可信的个人电脑上运行。检测到原版 Powertools 自启动配置或窗口已加载原版时会停止，以免重复挂载。请先阅读[数据范围与风险](docs/PRIVACY.md)。
+1. **完整解压。** 核对下载文件的 SHA-256 后，Mac 双击 ZIP，Windows 右键选择「全部解压」。打开解压出的 `San-Studio` 文件夹，保留其中的 `runtime` 目录。
+2. **保存工作并退出已打开的普通客户端。** 等进行中的任务完成，Mac 可按 `⌘ Q`，Windows 如有托盘图标，请从托盘退出。已在使用原版 Powertools 的用户请先停用其自启动，两个版本同时运行会冲突。
+3. **双击上表中的 Start，保持终端窗口打开。** Studio 会启动桌面端，或连接已有的兼容实例。便携模式可以直接用，`Install` 仅用于保存固定副本。
+4. **核对连接。** 打开已有的本地对话，点输入框下方的「会话」核对标题。双击 `Status.command` 或 `Status.cmd` 查看连接与数据状态。便携模式显示「无完整副本」也可以正常使用。
 
-## 在输入框附近完成常用操作
+> [!IMPORTANT]
+> 这是独立开发的第三方工具。它会读取本地会话记录，并通过仅限本机的调试端口把界面加载到 Codex。请在可信电脑上运行，勿转发调试端口。启动脚本未经签名，系统可能提示风险。请先核对来源、校验值和[数据访问范围](docs/PRIVACY.md)。
+
+**恢复原界面**　到启动终端按 `Ctrl+C`。Codex 会继续运行。完全退出桌面端可关闭调试端口，下次从原来的图标启动 Codex 即可。
+
+## 首页和输入框
+
+![六项用量统计和热力图并排显示，设备与项目选择器位于输入框上方](docs/assets/home.png)
 
 在支持的首页，原生「此计算机」和项目选择器会贴近输入框，放在五个小伙伴左侧。窄窗口会分行。点击问候语可收起统计卡。
 
 宽窗口中，六项统计和热力图并排显示。窗口变窄后，两块内容自动上下排列。首页按全部、近 30 天或近 7 天汇总本地记录。会话数按会话去重，排除已识别的子代理。高峰时段取本地时间请求次数最多的小时，常用模型按 Token 用量计算。选择「模型」可查看各模型占比。
 
-![首页用量概览、原生项目选择器和五个角色](docs/assets/home.png)
+## 会话、上下文与工具记录
 
 | 点击位置 | 可以看到什么 |
 | --- | --- |
@@ -44,6 +54,12 @@
 ![上下文与工具记录两个面板并排演示](docs/assets/details.png)
 
 浮窗只显示公开任务状态、计时、工具事件和已有的公开计划。没有计划时不推测进度。以上所有预览均来自离线组件测试，使用合成数据。
+
+## 常见问题
+
+- **统计卡没展开？** 窗口较小时默认收起，点首页问候语可展开。首次汇总可能需要一点时间。没有本地记录时会显示空状态。
+- **额度或上下文没有数字？** 打开已有的本地会话。上下文需要最近的请求记录，额度取决于客户端能否提供当前账号的数据。示例图中的数据不会写入你的账号。
+- **启动后没看到角色？** 保持启动终端打开，查看 Status 的提示。检查是否有原版 Powertools 在运行、客户端是否已完全退出再由 Start 启动。非默认安装路径可按[指定路径启动](docs/INSTALL_AGENT.md#3-启动和核验)。
 
 ## 固定安装与更新
 
@@ -66,7 +82,7 @@ npm start
 
 另开终端运行 `npm run status`。也可执行 `npm run setup` 和 `npm run uninstall` 管理固定副本。自定义路径可用 `npm start -- --app "/Applications/Codex.app" --home "$HOME/.codex"`。
 
-维护者可用 Python 3.9+ 运行 `python3 scripts/package.py`。脚本下载锁定版本的官方 Node.js 归档并核验 SHA-256，按白名单在 `dist/` 构建四个 ZIP 和校验文件。可选的 `npm run test:ui` 需要开发环境中的 Playwright 与 Chrome，运行 `node scripts/studio-smoke.mjs --showcase` 可重建示例图。
+维护者可用 Python 3.9+ 运行 `python3 scripts/package.py`。脚本下载锁定版本的官方 Node.js 归档并核验 SHA-256，按白名单在 `dist/` 构建四个便携 ZIP 和校验文件。可选的 `npm run test:ui` 需要开发环境中的 Playwright 与 Chrome，运行 `node scripts/studio-smoke.mjs --showcase` 可重建示例图。
 
 ## 兼容性与来源
 

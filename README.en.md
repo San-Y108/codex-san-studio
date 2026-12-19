@@ -1,30 +1,43 @@
 # San Studio for Codex
 
-[简体中文](README.md) · [Privacy](docs/PRIVACY.md) · [Licenses](THIRD_PARTY_NOTICES.md)
+[简体中文](README.md) · **[Latest release](https://github.com/San-Y108/codex-san-studio/releases/latest)** · [Installation guide in Chinese](docs/INSTALL_AGENT.md) · [Privacy](docs/PRIVACY.md) · [MIT license](LICENSE)
 
-San Studio adds an interactive composer, five interactive companions and a live task card to Codex Desktop. It keeps the workspace and sidebar layout and uses the native editor, send and stop controls. The launcher runs in a terminal for as long as you want the enhancements.
+San Studio adds five animated companions, a usage heatmap and a collapsible task card to Codex Desktop. It keeps your workspace, sidebar, editor, model picker and send and stop controls in place.
 
-![San Studio composer and task card with sample activity](docs/assets/hero.png)
+![Composer with five companions and a task card showing elapsed time, public plan steps and recent tools](docs/assets/hero.png)
 
-## Try it without installing
+## Download a portable ZIP
 
-You'll need a compatible Codex desktop client and a local conversation. If this is your first time using Codex, open it normally and create a local conversation before trying Studio.
+**[v1.0.4 release](https://github.com/San-Y108/codex-san-studio/releases/tag/v1.0.4)** · [SHA-256 checksums](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/SHA256SUMS.txt)
 
-1. Choose the release ZIP for your computer. The platform packages include Node.js 24.24.0. GitHub's source archives require a separate Node.js installation.
-2. Compare the ZIP's SHA-256 digest with the corresponding entry in `SHA256SUMS.txt`. Extract the entire ZIP and open the `San-Studio` folder.
-3. Save your work. If the desktop client is already running without local debugging, quit it yourself when convenient. Double-click the **Start** file for your platform. Studio launches the client or connects to an existing compatible instance.
-4. **Keep the terminal open.** Open a local conversation and click the usage bar below the composer. Double-click **Status** to check the connection.
+Install a compatible Codex desktop client, sign in and use a local conversation once. The four downloads below include Node.js. You can skip npm and the original Powertools installation. The source archives are for developers.
 
-| Platform | ZIP name ends in | Start file |
+| Computer | Direct ZIP download | Launch after extraction |
 | --- | --- | --- |
-| Apple silicon Mac | `macos-arm64.zip` | `Start.command` |
-| Intel Mac | `macos-x64.zip` | `Start.command` |
-| Windows on Intel or AMD | `windows-x64.zip` | `Start.cmd` |
-| Windows on Arm | `windows-arm64.zip` | `Start.cmd` |
+| Mac with Apple silicon (M series) | [macOS ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-macos-arm64.zip) | `Start.command` |
+| Mac with an Intel processor | [macOS x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-macos-x64.zip) | `Start.command` |
+| 64-bit Windows on Intel or AMD | [Windows x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-windows-x64.zip) | `Start.cmd` |
+| Windows on Arm | [Windows ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-windows-arm64.zip) | `Start.cmd` |
 
-The Apple silicon package was checked in isolation. The other three packages have not been tested on their target hardware. The launcher and some Studio controls use Chinese. Linux is currently unsupported.
+On macOS, check **Apple menu → About This Mac**. On Windows, check **Settings → System → About → System type**. Linux is currently unsupported.
 
-If Studio detects a Codex Powertools startup entry or a window already running Powertools, it stops to avoid loading both. It leaves that installation alone.
+## First launch
+
+1. **Verify and extract the entire ZIP.** Compare the digest with the matching entry in [SHA256SUMS.txt](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/SHA256SUMS.txt). Use `shasum -a 256 <filename>` on macOS or `Get-FileHash <filename> -Algorithm SHA256` in Windows PowerShell, replacing `<filename>` with the ZIP name. Double-click the ZIP on macOS or choose **Extract All** on Windows. Open the extracted `San-Studio` folder and keep its `runtime` folder in place.
+2. **Save your work and quit any normally running client.** Wait for active tasks to finish. On macOS use `⌘ Q`. On Windows check the system tray. If Studio detects an original Powertools startup entry or a window already running Powertools, it stops to avoid a conflict.
+3. **Double-click Start and leave its terminal open.** Studio launches the client or connects to an existing compatible instance. The optional **Install** script saves a separate copy.
+4. **Check the connection.** Open an existing local conversation and click **会话** below the composer to check the title. Double-click `Status.command` or `Status.cmd` to inspect the connection. The message **无完整副本** is normal in portable mode.
+
+> [!IMPORTANT]
+> This third-party tool reads local session records and uses a loopback debugging port to load the interface. Use a trusted computer and keep the port private. The launch scripts are unsigned and may trigger system warnings. Verify the source and checksums and read the [privacy notes](docs/PRIVACY.md) before running them.
+
+The Apple silicon Mac package has been tested for installation, status and removal in isolation. The other three packages have not been tested on their target hardware. The launcher and some Studio controls use Chinese.
+
+## Home view and composer
+
+![Six usage metrics, heatmap, project selector and companions above the composer](docs/assets/home.png)
+
+The home view summarizes all local usage or the last 30 or 7 days. Click the greeting to expand the dashboard in small windows. Session counts exclude known subagents. The busiest hour uses local request times. The top model is ranked by token usage. Empty histories show an empty state. All previews here use synthetic data.
 
 ## See what Codex is doing
 
@@ -34,10 +47,6 @@ If Studio detects a Codex Powertools startup entry or a window already running P
 - **额度 · Quota** uses the client's current account data when available. **外观 · Appearance** lets you toggle the companions, glass styling, home view and task card individually.
 
 ![Context and tool panels rendered with synthetic data](docs/assets/details.png)
-
-The new-chat view summarizes all local usage or the last 30 or 7 days. Session counts exclude known subagents and count each chat once. The busiest hour uses local request times. The top model is ranked by token usage. All screenshots here use synthetic data.
-
-![New-chat view with sample usage history](docs/assets/home.png)
 
 ## Stop, install or update
 
