@@ -46,7 +46,7 @@ test('live data is verified by id and consumed once through partial lines, appen
   await appendFile(file,line('response_item',{type:'custom_tool_call_output',call_id:'a'}));
   const second=await feed.sample([id]);
   assert.equal(second.threads[id].tools,1);
-  assert.equal(second.threads[id].recentTools[0].status,'completed');
+  assert.equal(second.threads[id].recentTools[0].status,'returned');
   assert.equal((await scan({home})).issues.invalidLines,0);
   await writeFile(file,head);
   assert.equal((await feed.sample([id])).threads[id].tools,0);

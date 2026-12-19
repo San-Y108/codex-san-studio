@@ -1,5 +1,5 @@
 // Runs in the desktop renderer. Keep the native button, progress paths and Radix popups intact.
-export function installQuotaRing(i18n) {
+export function installQuotaRing(i18n, liveQuota) {
   const { t } = i18n;
   const style = document.createElement('style');
   style.textContent = `
@@ -18,6 +18,8 @@ export function installQuotaRing(i18n) {
     [data-pt-meter]::after {content:"%";font-size:6.5px;font-weight:600}
     [data-pt-meter="100"]::before {font-size:7.5px;letter-spacing:-.3px}
     [data-pt-meter="100"]::after {font-size:6px}
+    [data-pt-meter*="."]::before {font-size:7px;letter-spacing:-.35px}
+    [data-pt-meter*="."]::after {font-size:5px}
     [data-pt-level="normal"] {color:light-dark(#087e63,#52d6ab)!important}
     [data-pt-level="low"] {color:light-dark(#ad5700,#ffb657)!important}
     [data-pt-level="critical"] {color:light-dark(#c52f3e,#ff7474)!important}
@@ -83,19 +85,55 @@ export function installQuotaRing(i18n) {
     return t('sidebarQuota.reset', { time });
   }
 
-  function sync(quota, now = Date.now()) {
+  // Keep both the native arc order and the named windows. Never infer the
+  // duration from the percentage's position or parse the tail of a decimal.
+  function percentages(text) {
+    return Array.from(text.matchAll(/(?<![\d.,+\-<>≤≥])(\d+(?:[.,]\d+)?)\s*%/g),
+      m => ({ index: m.index, value: Number(m[1].replace(',', '.')) }));
+  }
+  function readMeter() {
     const button = document.querySelector('#app-shell-sidebar button[aria-haspopup="menu"][aria-description]:has(path[stroke="var(--color-usage-meter-track)"])');
     const svg = button?.querySelector('path[stroke="var(--color-usage-meter-track)"]')?.ownerSVGElement;
-    // The native description follows the same order as the two arcs and popup rows.
-    const values = Array.from(button?.getAttribute('aria-description')?.matchAll(/(\d+)\s*[%％]/g) ?? [], m => Number(m[1]));
     const arcs = svg?.querySelectorAll(':scope > g');
-    if (values.length !== 2 || arcs?.length !== 2 || values.some(n => n > 100)) {
-      clear();
-      return;
+    const text = button?.getAttribute('aria-description')?.normalize('NFKC') || '';
+    if (arcs?.length !== 2 || text.split('%').length !== 3 || /已用|已使用|已消耗|\b(?:used|consumed)\b/i.test(text)) return null;
+    const values = percentages(text);
+    const labels = Array.from(text.matchAll(/(?<![\d.])(5\s*[-‐‑–]?\s*(?:h(?:ours?|rs?)?(?![a-z])|小[时時]))|\bweek(?:ly)?\b|[周週]|(?<!\d)7\s*[-‐‑–]?\s*(?:days?\b|天)/gi),
+      m => ({ index: m.index, minutes: m[1] ? 300 : 10080 }));
+    if (values.length !== 2 || values.some(v => v.value > 100) ||
+        labels.length !== 2 || labels[0].minutes === labels[1].minutes) return null;
+    const [a, b] = labels, [x, y] = values;
+    if (!(a.index < x.index && x.index < b.index && b.index < y.index) &&
+        !(x.index < a.index && a.index < y.index && y.index < b.index)) return null;
+    const windows = labels.map(({ minutes }, i) => ({ minutes, used: 100 - values[i].value, resetsAt: null }));
+    return { button, svg, arcs, values: values.map(v => v.value), windows };
+  }
+
+  function currentWindows(now = Date.now(), meter) {
+    function native() {
+      const windows = (meter ?? readMeter())?.windows;
+      if (!windows) return null;
+      return { five: windows.find(w => w.minutes === 300), week: windows.find(w => w.minutes === 10080), at: null };
     }
+    if (!liveQuota) return native();
+    try { return liveQuota.currentWindows?.(now, native) ?? null; }
+    catch { return null; }
+  }
+
+  function sync(quota, now = Date.now()) {
+    const meter = readMeter();
+    if (!meter) return clear();
+    const { button, svg, arcs, values, windows } = meter;
+    const active = currentWindows(now, meter);
+    // Avoid annotating stale native arcs with another account's data.
+    if (!active || windows.some(({ minutes, used }) => {
+      const verified = minutes === 300 ? active.five : active.week;
+      return !verified || Math.abs(verified.used - used) > 0.5;
+    })) return clear();
     const previous = new Map(marks);
     marks.clear();
-    mark(svg.parentElement, 'data-pt-meter', String(Math.min(...values)));
+    const minimum = 100 - Math.max(active.five.used, active.week.used);
+    mark(svg.parentElement, 'data-pt-meter', String(Number(minimum.toFixed(2))));
     arcs.forEach((arc, i) => mark(arc, 'data-pt-level', values[i] <= 10 ? 'critical' : values[i] <= 20 ? 'low' : 'normal'));
 
     const tooltip = document.getElementById(button.getAttribute('aria-describedby'));
@@ -105,22 +143,23 @@ export function installQuotaRing(i18n) {
     const rows = (lines?.length || items?.length) && nativeRows(button);
     for (const list of [lines, items]) {
       if (!list?.length) continue;
-      [300, 10080].forEach((minutes, i) => {
+      windows.forEach(({ minutes }, i) => {
         const node = list[i];
         if (!node || !/[%％]/.test(node.textContent)) return;
         const row = rows?.[i];
         const hover = row?.hover?.text;
-        const percent = /(\d+)\s*[%％]/.exec(row?.value?.text);
-        if (typeof hover === 'string' && hover.trim() && Number(percent?.[1]) === values[i]) {
+        const percent = percentages(String(row?.value?.text ?? '').normalize('NFKC'));
+        if (typeof hover === 'string' && hover.trim() && percent.length === 1 && percent[0].value === values[i]) {
           mark(node, 'data-pt-reset', hover);
           return;
         }
-        const w = [quota?.primary, quota?.secondary].find(w => w?.minutes === minutes);
-        const matches = (!quota?.limitId || quota.limitId === 'codex') && Math.round(100 - w?.used) === values[i];
+        const w = active.at ? (minutes === 300 ? active.five : active.week)
+          : [quota?.primary, quota?.secondary].find(w => w?.minutes === minutes);
+        const matches = (!quota?.limitId || quota.limitId === 'codex') && Math.abs(100 - w?.used - values[i]) <= 0.5;
         mark(node, 'data-pt-reset', countdown(matches ? w : null, now));
       });
     }
     for (const [node, key] of previous) if (!marks.has(node)) node.removeAttribute(key);
   }
-  return { sync, dispose() { clear(); style.remove(); } };
+  return { currentWindows, sync, dispose() { clear(); style.remove(); } };
 }

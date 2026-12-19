@@ -8,23 +8,23 @@
 
 ## 下载便携版
 
-**[v1.0.4 发布页](https://github.com/San-Y108/codex-san-studio/releases/tag/v1.0.4)** · [SHA-256 校验文件](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/SHA256SUMS.txt) · [如何校验](docs/INSTALL_AGENT.md#2-校验并解压)
+**[v1.0.5 发布页](https://github.com/San-Y108/codex-san-studio/releases/tag/v1.0.5)** · [SHA-256 校验文件](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.5/SHA256SUMS.txt) · [如何校验](docs/INSTALL_AGENT.md#2-校验并解压)
 
 先安装兼容的 Codex 桌面端，登录后使用一次本地会话。下表的 ZIP 都自带 Node.js，无需另装 Node、npm 或原版 Powertools。GitHub 的 “Source code” 和文件名带 `source` 的压缩包供开发者使用。
 
 | 你的电脑 | 直接下载 ZIP | 解压后双击 |
 | --- | --- | --- |
-| Mac · Apple 芯片（M 系列） | [macOS ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-macos-arm64.zip) | `Start.command` |
-| Mac · Intel 处理器 | [macOS x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-macos-x64.zip) | `Start.command` |
-| Windows · Intel / AMD 64 位 | [Windows x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-windows-x64.zip) | `Start.cmd` |
-| Windows · ARM 处理器 | [Windows ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-windows-arm64.zip) | `Start.cmd` |
+| Mac · Apple 芯片（M 系列） | [macOS ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.5/San-Studio-v1.0.5-macos-arm64.zip) | `Start.command` |
+| Mac · Intel 处理器 | [macOS x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.5/San-Studio-v1.0.5-macos-x64.zip) | `Start.command` |
+| Windows · Intel / AMD 64 位 | [Windows x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.5/San-Studio-v1.0.5-windows-x64.zip) | `Start.cmd` |
+| Windows · ARM 处理器 | [Windows ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.5/San-Studio-v1.0.5-windows-arm64.zip) | `Start.cmd` |
 
 不确定选哪个？Mac 打开「苹果菜单 → 关于本机」，查看芯片或处理器。Windows 打开「设置 → 系统 → 系统信息」，查看系统类型。暂不支持 Linux。
 
 ## 首次启动
 
 1. **完整解压。** 核对下载文件的 SHA-256 后，Mac 双击 ZIP，Windows 右键选择「全部解压」。打开解压出的 `San-Studio` 文件夹，保留其中的 `runtime` 目录。
-2. **保存工作并退出已打开的普通客户端。** 等进行中的任务完成，Mac 可按 `⌘ Q`，Windows 如有托盘图标，请从托盘退出。已在使用原版 Powertools 的用户请先停用其自启动，两个版本同时运行会冲突。
+2. **保存工作并退出已打开的普通客户端。** 等进行中的任务完成，Mac 可按 `⌘ Q`，Windows 如有托盘图标，请从托盘退出。如果检测到原版 Powertools 的自启动配置，Studio 会停止加载。Mac 上即使服务已经停用，只要原启动文件还在，仍会提示冲突。
 3. **双击上表中的 Start，保持终端窗口打开。** Studio 会启动桌面端，或连接已有的兼容实例。便携模式可以直接用，`Install` 仅用于保存固定副本。
 4. **核对连接。** 打开已有的本地对话，点输入框下方的「会话」核对标题。双击 `Status.command` 或 `Status.cmd` 查看连接与数据状态。便携模式显示「无完整副本」也可以正常使用。
 
@@ -37,7 +37,7 @@
 
 ![六项用量统计和热力图并排显示，设备与项目选择器位于输入框上方](docs/assets/home.png)
 
-在支持的首页，原生「此计算机」和项目选择器会贴近输入框，放在五个小伙伴左侧。窄窗口会分行。点击问候语可收起统计卡。
+在支持的首页，原生「此计算机」和项目选择器会贴近输入框，放在五个小伙伴左侧。窄窗口会分行。高度不足时，首页会压缩标题间距和热力图高度，给输入框与底栏留出空间。点击问候语可收起或展开统计卡。
 
 宽窗口中，六项统计和热力图并排显示。窗口变窄后，两块内容自动上下排列。首页按全部、近 30 天或近 7 天汇总本地记录。会话数按会话去重，排除已识别的子代理。高峰时段取本地时间请求次数最多的小时，常用模型按 Token 用量计算。选择「模型」可查看各模型占比。
 
@@ -53,12 +53,12 @@
 
 ![上下文与工具记录两个面板并排演示](docs/assets/details.png)
 
-浮窗只显示公开任务状态、计时、工具事件和已有的公开计划。没有计划时不推测进度。以上所有预览均来自离线组件测试，使用合成数据。
+浮窗只展示已确认的公开计划。计划更新失败时，仍显示上一次已确认的步骤。「已返回」表示收到了工具响应，执行结果仍待确认。工具报告错误或命令以非零状态退出时会标为「失败」。以上所有预览均来自离线组件测试，使用合成数据。
 
 ## 常见问题
 
 - **统计卡没展开？** 窗口较小时默认收起，点首页问候语可展开。首次汇总可能需要一点时间。没有本地记录时会显示空状态。
-- **额度或上下文没有数字？** 打开已有的本地会话。上下文需要最近的请求记录，额度取决于客户端能否提供当前账号的数据。示例图中的数据不会写入你的账号。
+- **额度或上下文没有数字？** 打开已有的本地会话。上下文需要最近的请求记录，额度优先使用与当前账号匹配的实时数据。只有原生侧栏数据时，按「5 小时」和「周」标签读取百分比。切换账号后缺少可信数据时，额度暂时留空。示例图中的数据不会写入你的账号。
 - **启动后没看到角色？** 保持启动终端打开，查看 Status 的提示。检查是否有原版 Powertools 在运行、客户端是否已完全退出再由 Start 启动。非默认安装路径可按[指定路径启动](docs/INSTALL_AGENT.md#3-启动和核验)。
 
 ## 固定安装与更新

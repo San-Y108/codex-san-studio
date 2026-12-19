@@ -18,19 +18,53 @@ const actionTypes = new Map([
   ['ImageGeneration','image_generation'], ['DynamicToolCall','dynamic_tool'],
   ['CollabAgentToolCall','collaboration']
 ]);
+function problem(item) {
+  if (['aborted','cancelled','canceled','interrupted'].includes(item.status)) return 'aborted';
+  if (['failed','failure','error','declined','denied','rejected','unsupported','blocked'].includes(item.status) ||
+      item.is_error === true || item.isError === true || item.success === false || item.ok === false || item.error ||
+      (Number.isInteger(item.exit_code) && item.exit_code !== 0)) return 'failed';
+  return '';
+}
 function actionSummary(item, at, turn) {
   const name = actionTypes.get(item?.type);
   if (!name) return null;
   const { status, duration } = item;
-  const failed = status === 'failed' || status === 'error' ||
-    (name === 'exec_command' && Number.isInteger(item.exit_code) && item.exit_code !== 0);
-  const aborted = ['aborted','cancelled','canceled','declined'].includes(status);
   const completed = status == null || status === 'completed' || status === 'success';
   const secs = count(duration?.secs), nanos = count(duration?.nanos);
   const durationMs = secs !== null && nanos !== null && nanos < 1e9
     ? count(secs * 1000 + Math.round(nanos / 1e6)) : count(item.duration_ms);
-  return {name, at, status:failed ? 'failed' : aborted ? 'aborted' : completed ? 'completed' : 'unknown',
+  return {name, at, status:problem(item) || (completed ? 'completed' : 'unknown'),
     durationMs, turn};
+}
+// A response can carry a tool error even when the transport completed. Inspect
+// only envelope fields, short protocol markers and the command result header.
+// Never retain arbitrary text or search the command's stdout for status words.
+function outputStatus(p, name, isPlan) {
+  const failure = problem(p);
+  if (failure) return failure;
+  if (p.status === 'incomplete') return 'unknown';
+  const command = /^(?:functions\.)?(?:exec_command|shell_command|shell|write_stdin|exec)$/.test(name);
+  let value = Object.getOwnPropertyDescriptor(p,'output')?.value;
+  if (Array.isArray(value) && value.length === 1 && ['text','input_text','output_text'].includes(value[0]?.type))
+    value = value[0].text;
+  const header = typeof value === 'string' ? value.slice(0,384).trimStart() : '';
+  if (/^(?:error:\s*)?(?:unsupported call:|unknown tool:|tool not found:|command denied by sandbox\b|permission denied\b)/i.test(header)) return 'failed';
+  if (isPlan && /^(?:error:|failed\b|denied\b|rejected\b|unsupported\b)/i.test(header)) return 'failed';
+  if (command) {
+    const exit = header.match(/^(?:Chunk ID:[^\n]{0,100}\n)?(?:Wall time:[^\n]{0,100}\n)?(?:Process exited with code |Exit code:\s*)(-?\d+)(?:\r?\n|$)/i);
+    if (exit) return Number(exit[1]) === 0 ? 'completed' : 'failed';
+  }
+  if ((command || isPlan) && typeof value === 'string' && value.length <= 2048 && header.startsWith('{')) {
+    try { value = JSON.parse(value); } catch { /* unstructured output */ }
+  }
+  const meta = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const nested = problem(meta) || (command && meta.metadata && problem(meta.metadata));
+  if (nested) return nested;
+  const confirmed = row => row.success === true || row.ok === true || row.exit_code === 0 ||
+    ['success','succeeded','completed'].includes(row.status);
+  if (confirmed(p) || confirmed(meta) || (command && meta.metadata?.exit_code === 0)) return 'completed';
+  if (isPlan && typeof value === 'string' && value.length <= 80 && /^plan updated[.!]?$/i.test(value.trim())) return 'completed';
+  return 'returned';
 }
 const names = new Set((
   'exec wait exec_command write_stdin shell_command shell apply_patch view_image read_file write_file ' +
@@ -71,15 +105,27 @@ function publicPlan(steps) {
     return [{step,status:item.status}];
   });
 }
+function proposedPlan(p) {
+  if (p.type !== 'function_call' || p.name !== 'update_plan' || (p.namespace && p.namespace !== 'functions')) return null;
+  let steps = p.plan;
+  if (!Array.isArray(steps) && typeof p.arguments === 'string' && p.arguments.length <= 16384) {
+    try { steps = JSON.parse(p.arguments)?.plan; } catch { return null; }
+  }
+  if (!Array.isArray(steps)) return null;
+  const safe = publicPlan(steps);
+  return steps.length && !safe.length ? null : safe;
+}
 
 export function createStudioEvents(id) {
   const responses = new Set(), knownTurns = new Set(), seenCalls = new Set(), pending = new Map();
+  const callIds = new WeakMap();
   const toolCounts = new Map(), history = [], recentTools = [], turnHistory = [];
   const recentActions = [];
   const turnToolCounts = new Map();
   const sum = totals(), legacy = totals();
   let active = null, turns = 0, tools = 0, lastTool = '', model = '', at = 0;
   let context = null, lastTurn = null, phase = '', plan = [];
+  let planSequence = 0, confirmedPlan = 0;
   let forkAt = 0, matching = true;
   function begin(key, time, startedAt) {
     if (active && key && !active.key) { active.key = key; knownTurns.add(key); }
@@ -89,7 +135,7 @@ export function createStudioEvents(id) {
     }
     if (key && knownTurns.has(key)) return;
     if (key) knownTurns.add(key);
-    for (const tool of pending.values()) tool.status = 'unknown';
+    for (const {tool,issue} of pending.values()) tool.status = issue || 'unknown';
     pending.clear();
     const row = { at:time, turn:++turns, calls:0, tools:0, total:0, output:0, durationMs:null };
     turnToolCounts.clear();
@@ -101,7 +147,7 @@ export function createStudioEvents(id) {
   function finish(p, time, state) {
     if (p.turn_id && active?.key && p.turn_id !== active.key) return;
     if (!active && p.turn_id && knownTurns.has(p.turn_id)) return;
-    for (const tool of pending.values()) tool.status = state === 'complete' ? 'unknown' : 'aborted';
+    for (const {tool,issue} of pending.values()) tool.status = issue || (state === 'complete' ? 'unknown' : 'aborted');
     pending.clear();
     const durationMs = count(p.duration_ms);
     if (active) active.row.durationMs = durationMs;
@@ -143,6 +189,18 @@ export function createStudioEvents(id) {
       const action = actionSummary(p.item,time,active?.row.turn ?? 0);
       if (!action) return;
       newest(recentActions,action);
+      // A top-level call can wrap several actions. Only pair explicit IDs,
+      // never the most recent tool or the nearest timestamp.
+      const callId = p.item.call_id || p.item.id;
+      if (callId && ['failed','aborted'].includes(action.status)) {
+        const pair = pending.get(callId);
+        if (pair) pair.issue = action.status;
+        else {
+          // The action's final metadata sometimes arrives after the tool reply.
+          const prior = recentTools.find(t=>t.turn === action.turn && callIds.get(t) === callId);
+          if (prior) prior.status = action.status;
+        }
+      }
     } else if (type === 'turn_context' || type === 'token_usage_record') {
       if (type === 'token_usage_record' && (p.thread_id !== id || !p.response_id ||
           responses.has(p.response_id) || count(p.usage?.total_tokens) == null)) return;
@@ -171,16 +229,15 @@ export function createStudioEvents(id) {
     } else if (type === 'response_item' && callTypes.has(p.type)) {
       const callId = p.call_id || p.id;
       const hosted = hostedCalls.has(p.type) || (p.type === 'tool_search_call' && p.execution === 'server');
-      const terminal = ['failed','error'].includes(p.status) ? 'failed'
-        : ['aborted','cancelled','canceled'].includes(p.status) ? 'aborted'
-        : p.status === 'incomplete' ? 'unknown'
-        : hosted && ['completed','success'].includes(p.status) ? 'completed' : '';
+      const terminal = problem(p) || (p.status === 'incomplete' ? 'unknown'
+        : hosted && ['completed','success'].includes(p.status) ? 'completed' : '');
       if (callId && seenCalls.has(callId)) {
         // Streaming hosts may emit a running and then a final call with the same id.
-        const tool = pending.get(callId);
-        if (!tool || !hosted || !terminal) return;
+        const pair = pending.get(callId);
+        if (!pair || !terminal) return;
+        const {tool,issue} = pair;
         pending.delete(callId);
-        tool.status = terminal;
+        tool.status = issue || terminal;
         tool.doneAt = time;
         tool.durationMs = count(p.duration_ms) ?? (time >= tool.at ? time - tool.at : null);
         phase = pending.size ? 'tool' : 'working';
@@ -196,30 +253,33 @@ export function createStudioEvents(id) {
         turnToolCounts.set(lastTool,(turnToolCounts.get(lastTool) ?? 0)+1);
       }
       const tool = {at:time,name:lastTool,doneAt:null,durationMs:null,status:'running',turn:active?.row.turn ?? 0};
+      if (callId) callIds.set(tool,callId);
       if (terminal) {
         tool.status = terminal;
         tool.durationMs = count(p.duration_ms);
-      } else if (callId) pending.set(callId,tool);
-      else tool.status = 'unknown';
+      } else if (callId) {
+        // Keep proposed steps out of snapshots until the paired call succeeds.
+        const proposal = proposedPlan(p);
+        pending.set(callId,{tool,proposal,order:proposal ? ++planSequence : 0});
+      } else tool.status = 'unknown';
       newest(recentTools,tool);
-      // Only structured public plan updates may carry labels. Never inspect
-      // arbitrary function arguments, custom input or output text.
-      if (p.type === 'function_call' && p.name === 'update_plan' && (!p.namespace || p.namespace === 'functions')) {
-        if (Array.isArray(p.plan)) plan = publicPlan(p.plan);
-        else if (typeof p.arguments === 'string' && p.arguments.length <= 16384) {
-          try { plan = publicPlan(JSON.parse(p.arguments)?.plan); } catch { plan = []; }
-        }
-      }
       phase = pending.size ? 'tool' : 'working';
     } else if (type === 'response_item' && /_call_output$/.test(p.type)) {
-      const callId = p.call_id || p.id, tool = pending.get(callId);
-      if (!tool) return;
+      const callId = p.call_id || p.id, pair = pending.get(callId);
+      if (!pair) return;
       pending.delete(callId);
+      const {tool,proposal,order} = pair;
       tool.doneAt = time;
       tool.durationMs = time >= tool.at ? time - tool.at : null;
-      tool.status = p.status === 'failed' || p.is_error === true ? 'failed' : 'completed';
+      tool.status = pair.issue || outputStatus(p,tool.name,proposal !== null);
+      if (proposal && tool.status === 'completed' && order > confirmedPlan) {
+        confirmedPlan = order;
+        plan = proposal;
+      }
       phase = pending.size ? 'tool' : 'working';
     } else if (event === 'update_plan') {
+      if (problem(p) || !Array.isArray(p.plan) || (key && active?.key && key !== active.key)) return;
+      confirmedPlan = ++planSequence;
       plan = publicPlan(p.plan);
     } else if (active && type === 'response_item' && (p.type === 'reasoning' || p.type === 'message')) {
       phase = pending.size ? 'tool' : p.type === 'reasoning' ? 'thinking' : 'working';

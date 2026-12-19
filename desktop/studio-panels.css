@@ -59,6 +59,21 @@ h3 {margin:0;font-size:14px;font-weight:620}
 .heat i {background:var(--tile);border-radius:3px}
 .heat i:hover {outline:1.5px solid var(--blue)}
 .heat i[data-v] {background:color-mix(in srgb, var(--blue) var(--v),var(--tile))}
+/* Reclaim whitespace first. Keep the full 26-week history and all controls on
+   short screens, letting the chart shrink before the native editor does. */
+@media (max-height:680px) {
+  :host([data-san-stacked]) .home {margin-bottom:4px}
+}
+@media (max-height:820px) {
+  @container studio-home (width < 660px) {
+    .home .home-panel {padding:9px 12px;margin-top:7px;max-height:clamp(100px,100dvh - 414px,370px)}
+    .home .toolbar {margin-bottom:7px}
+    .home .cell {padding-block:3px;gap:1px}
+    .home .heat {margin-top:7px;max-height:clamp(56px,100dvh - 590px,170px)}
+    .home .heat:not([data-daily]) {grid-template-rows:repeat(7,minmax(0,1fr))}
+    .home .heat:not([data-daily]) i {min-height:0;max-height:100%}
+  }
+}
 @container studio-home (min-width:660px) {
   .home .home-panel {padding:12px 14px 14px}
   .home .toolbar {margin-bottom:10px}

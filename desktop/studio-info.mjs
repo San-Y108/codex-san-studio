@@ -14,6 +14,7 @@ export function mountStudioInfo({ bottom, styles, openTools, preferences, change
   };
   const date = ms => new Date(ms).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
   const percent = n => n > 0 && n < 1 ? '<1%' : n > 99 && n < 100 ? '>99%' : Math.round(n)+'%';
+  const quotaPercent = n => n > 0 && n < .01 ? '<0.01%' : n > 99.99 && n < 100 ? '>99.99%' : Number(n.toFixed(2))+'%';
   const level = value => value <= 10 ? 'low' : value <= 25 ? 'warn' : 'ok';
   const button = (text, click, cls) => {
     const el = make('button',cls,text);
@@ -148,9 +149,9 @@ export function mountStudioInfo({ bottom, styles, openTools, preferences, change
   document.addEventListener('pointerdown',onOutside,true);
   document.addEventListener('keydown',escape,true);
   const line=(name,value)=>{const el=make('div','line');el.append(make('span','',name),make('b','',value));return el};
-  function meter(name,rem,cls) {
+  function meter(name,rem,cls,formatPercent=percent) {
     const section=make('div','quota '+cls), row=make('div','row'), track=make('div','meter'), val=make('i');
-    row.append(make('b','',name),make('span','num',percent(rem)));
+    row.append(make('b','',name),make('span','num',formatPercent(rem)));
     val.style.width=rem+'%';track.append(val);section.append(row,track);content.append(section);return section;
   }
   function render(fresh=false) {
@@ -271,7 +272,7 @@ export function mountStudioInfo({ bottom, styles, openTools, preferences, change
       }
       if(recent.length){
         const list=section('最近 '+recent.length+' 次顶层调用 · 一次可含多项操作','recent-tools');
-        const statuses={running:'进行中',completed:'已返回',failed:'失败',aborted:'中断',unknown:'未记录状态'};
+        const statuses={running:'进行中',completed:'完成',returned:'已返回',failed:'失败',aborted:'中断',unknown:'未记录状态'};
         for(const t of recent) {
           const status=Object.hasOwn(statuses,t.status)?t.status:'unknown';
           const ms=t.durationMs??(t.doneAt&&t.at?t.doneAt-t.at:null);
@@ -281,6 +282,7 @@ export function mountStudioInfo({ bottom, styles, openTools, preferences, change
           if(t.at)row.title=date(t.at)+(t.doneAt?' 至 '+date(t.doneAt):'');
           list.append(row);
         }
+        if(recent.some(t=>t.status==='returned'))note('“已返回”表示收到工具响应，尚未确认操作是否成功。');
       }
       const names=Object.keys(s.toolCounts||{}).sort((a,b)=>s.toolCounts[b]-s.toolCounts[a]);
       if(names.length) {
@@ -303,7 +305,7 @@ export function mountStudioInfo({ bottom, styles, openTools, preferences, change
       for(const [name,w] of [['5 小时',q.five],['每周',q.week]]) {
         if(!w)continue;
         const rem=100-w.used;
-        const section=meter(name+'额度剩余',rem,level(rem));
+        const section=meter(name+'额度剩余',rem,level(rem),quotaPercent);
         if(w.resetsAt) {
           const min=Math.ceil((w.resetsAt*1000-Date.now())/60000);
           const dur=min>0?[(min>=1440?Math.floor(min/1440)+' 天 ':''),(min>=60?Math.floor(min%1440/60)+' 小时 ':''),min%60+' 分钟'].join(''):'待刷新';
@@ -358,7 +360,7 @@ export function mountStudioInfo({ bottom, styles, openTools, preferences, change
       for(const [label,w] of [['5h',q.five],['周',q.week]]){
         if(!w)continue;
         const left=100-w.used;
-        quota.append(make('span','',label),make('b',level(left),percent(left)));
+        quota.append(make('span','',label),make('b',level(left),quotaPercent(left)));
       }
       item('prefs','个性化外观','',group).append(icon('prefs'));
       if(tab){anchor=bar.querySelector('[data-page="'+tab+'"]');anchor?.setAttribute('aria-expanded','true');}

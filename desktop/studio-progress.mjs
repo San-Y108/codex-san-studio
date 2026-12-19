@@ -272,13 +272,16 @@ export function mountStudioProgress({onClose} = {}) {
       line(planBox, item.step, done ? 'done' : live ? 'running' : 'pending', '');
     }
     for (const tool of tools) {
-      const completed = tool.doneAt > 0 || ['done','complete','completed','success','finished'].includes(tool.status);
-      const error = ['error','failed','aborted','cancelled'].includes(tool.status);
+      // A return timestamp is a duration boundary, not proof of success.
+      const completed = ['done','complete','completed','success','finished'].includes(tool.status);
+      const aborted = ['aborted','cancelled','canceled'].includes(tool.status);
+      const error = aborted || ['error','failed'].includes(tool.status);
       const live = !completed && !error && active && ['running','active','in_progress','started'].includes(tool.status);
       const ms = tool.durationMs ?? (tool.doneAt >= tool.at ? tool.doneAt - tool.at : null);
-      const extra = Number.isFinite(ms) && ms >= 0 ? duration(ms) : completed ? '已结束' : '';
+      const extra = completed ? (Number.isFinite(ms) && ms >= 0 ? duration(ms) : '完成')
+        : tool.status === 'returned' ? '已返回' : '未确认';
       const node = line(toolsBox, toolLabel(tool.name), error ? 'error' : live ? 'running' : completed ? 'done' : 'unknown',
-        error ? '异常' : live ? '执行中' : extra);
+        aborted ? '中断' : error ? '失败' : live ? '执行中' : extra);
       if (live && tool.at > 0) runningClocks.push([node,tool.at]);
     }
     body.scrollTop = 0;
@@ -324,7 +327,7 @@ export function mountStudioProgress({onClose} = {}) {
     const tools = actions.length ? [
       ...calls.filter(t=>t.status==='running'),
       ...actions,
-      ...calls.filter(t=>t.status!=='running' && !/^(?:functions[.])?(?:exec|wait)$/.test(t.name))
+      ...calls.filter(t=>t.status!=='running' && (['failed','aborted'].includes(t.status) || !/^(?:functions[.])?(?:exec|wait)$/.test(t.name)))
     ].sort((a,b)=>b.at-a.at).slice(0,4) : calls;
     const plan = (stale ? [] : stats?.plan || []).filter(p => typeof p?.step === 'string' && p.step.trim());
     const done = plan.filter(p => ['done','completed','complete'].includes(p.status)).length;
@@ -345,7 +348,7 @@ export function mountStudioProgress({onClose} = {}) {
     card.toggleAttribute('data-idle', !active);
     const running = tools.find(t => !t.doneAt && ['running','in_progress','started','active'].includes(t.status));
     const phaseName = !active ? stats?.phase === 'aborted' ? '已中止' : stats?.phase === 'error' ? '执行异常'
-      : stats?.phase === 'complete' ? '已完成' : summary || count || plan.length ? '本轮记录' : '暂无本轮记录'
+      : stats?.phase === 'complete' ? '本轮已结束' : summary || count || plan.length ? '本轮记录' : '暂无本轮记录'
       : waiting ? '等待确认' : thinking ? '思考中' : running ? '正在' + toolLabel(running.name)
       : !stale && stats?.phase === 'thinking' ? '思考中' : !stale && stats?.phase === 'tool' ? '正在使用工具' : '执行中';
     setText(phase, phaseName);

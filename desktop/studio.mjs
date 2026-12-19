@@ -1,6 +1,6 @@
 // This function runs in the same renderer as the existing San Studio appearance module.
 // Never read the editable text or move React-owned nodes.
-export function installStudio({ view, styles, panelStyles, current, liveQuota, openTools, makeInfo, makePets, makeProgress, makeHome, resolveThread, initialFeed }) {
+export function installStudio({ view, styles, panelStyles, current, quotaRing, openTools, makeInfo, makePets, makeProgress, makeHome, resolveThread, initialFeed }) {
   const configKey='codex-san-studio.san-studio.v1';
   const prefs={enabled:true,pets:true,glass:true,home:true,progress:true};
   try {
@@ -88,20 +88,6 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
       if(!external&&!vertical(layout))continue;
       return {root,frame,column,editor,home,layout,external,...binding};
     }
-  }
-  function quotas(){
-    let live;
-    try { live=liveQuota.currentWindows?.(); }catch{}
-    // Same native two-arc meter as quota-ring.mjs. Never infer a window from old session logs.
-    const button=document.querySelector('#app-shell-sidebar button[aria-description][aria-haspopup=menu]:has(path[stroke="var(--color-usage-meter-track)"])');
-    const values=Array.from(button?.getAttribute('aria-description')?.matchAll(/(\d+)\s*[%％]/g)??[],m=>Number(m[1]));
-    if(values.length!==2||values.some(v=>v>100)||button.querySelectorAll('svg > g').length!==2)return live||{};
-    const pick=(key,i,minutes)=>{
-      const w=live?.[key];
-      return w && Math.round(100-w.used)===values[i]?w:{minutes,used:100-values[i],resetsAt:null};
-    };
-    const five=pick('five',0,300),week=pick('week',1,10080);
-    return {five,week,at:five===live?.five && week===live?.week ? live.at : null};
   }
   const stopSel='button:is([data-testid="stop-button"],[aria-label="Stop"],[aria-label="Stop generating"],[aria-label="Stop response"],[aria-label="停止"],[aria-label="停止生成"],[aria-label="停止回复"]),button.size-token-button-composer.bg-neutral-solid.text-neutral-solid';
   const sendSel='button:is([data-testid="send-button"],[aria-label="Send"],[aria-label="Send message"],[aria-label="发送"],[aria-label="发送消息"],[type="submit"]):not([data-composer-voice-start],[data-dictation-button])';
@@ -286,6 +272,8 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
       homePanel.update({studio:activeReport.studio,compact:innerHeight<680 || width<490});
     }
     top.toggleAttribute('data-san-overview',showHome && !!welcome.querySelector('.home-panel:not([hidden])'));
+    // The stacked dashboard needs more vertical space than the two-column view.
+    top.toggleAttribute('data-san-stacked',showHome && width<660);
     const showPets=prefs.pets && !blocked && innerHeight>390;
     setHidden(pets,!showPets);
     setHidden(top,!showHome&&!showPets&&!home);
@@ -297,9 +285,10 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
     }
     actors?.update({working,thinking,waiting,error,typing:Date.now()-typed<1600,threadId:id,subs});
     const awaiting=Boolean(!panelStats && panelId && Date.now()-emptyAt<4500);
+    const quotas=quotaRing.currentWindows() ?? {};
     info.update({id:panelId,top,frame,title:panelTitle,match:manual?'手动查看':match,manual:Boolean(manual),
       pending:awaiting||(!panelStats && !feed.sessions?.length && activeReport.pending),
-      sessions:feed.sessions||[],stats:panelStats,quotas:quotas(),subs:manual?panelStats?.subs||0:subs,
+      sessions:feed.sessions||[],stats:panelStats,quotas,subs:manual?panelStats?.subs||0:subs,
       dark,row:manual?null:row,home:home&&!manual,liveAt:panelStats?.at,
       stamp:panelStats?.at||activeReport.generatedAt,partial:!feed.threads?.[panelId]&&activeReport.partial});
     const preview=Boolean(override && manual && manual!==id);
@@ -312,7 +301,7 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
       workspace:!!workspace,
       linked:Boolean(id && feed.threads?.[id]),hasStats:!!stats,context:Boolean(stats?.context?.window),
       tools:Boolean(stats?.recentTools?.length),turns:Boolean(stats?.turnHistory?.length),
-      hasQuota:Boolean(quotas().five||quotas().week)};
+      hasQuota:Boolean(quotas.five||quotas.week)};
     placeAction(selected,blocked);
   }
   function safeSync(force=false){

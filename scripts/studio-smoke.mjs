@@ -58,6 +58,22 @@ assert.equal(await page.locator('.ag-cs-companion').count(),4);
 await visible('[data-san-bottom] .bar');
 assert.match(await page.locator('.bar').innerText(),/68%/);
 assert.match(await page.locator('.bar').innerText(),/87%/);
+// The two native arcs can appear in either order. Both readouts must preserve
+// the decimal part, including when the client uses a full-width percent sign.
+const describeMeter=async text=>{
+  await page.locator('#app-shell-sidebar button[aria-description]').evaluate((el,text)=>{
+    el.setAttribute('aria-description',text);
+    window.dispatchEvent(new Event('resize'));
+  },text);
+  await wait();
+};
+await describeMeter('周剩余 42.7％，5 小时剩余 68.5%');
+assert.match(await page.locator('.bar').innerText(),/5h\s*68\.5%\s*周\s*42\.7%/);
+await page.locator('.bar [data-page=quota]').click();
+await wait();
+assert.match(await page.locator('.panel').innerText(),/68\.5%[\s\S]*42\.7%/);
+await page.keyboard.press('Escape');
+await describeMeter('5h 68% weekly 42%');
 await page.locator('[data-page=context]').first().click();
 await wait();await visible('.panel');
 assert(await page.evaluate(()=>document.querySelector('#san-studio-telemetry').getBoundingClientRect().bottom < document.querySelector('[data-san-glass]').getBoundingClientRect().top));
@@ -79,6 +95,22 @@ await page.evaluate(()=>{const a=document.querySelector('form button[type=submit
 await wait();await visible('#codex-studio-progress');
 await shot('studio-active');
 await showcase?.hero(page);
+// doneAt only means a response arrived. Neither a failed call nor an
+// unverified response should appear with a green success icon.
+const publishStats=async stats=>{
+  await page.evaluate(({id,stats})=>window[Symbol.for('codex-san-studio.sidebar')]
+    .studioSetFeed({threads:stats?{[id]:stats}:{}}),{id,stats});
+  await wait();
+};
+await publishStats({...report.studio.threads[id],plan:[],recentActions:[],recentTools:[
+  {name:'update_plan',status:'failed',turn:7,at:now-1500,doneAt:now-1400},
+  {name:'exec_command',status:'returned',turn:7,at:now-900,doneAt:now-800}
+]});
+const card=page.locator('#codex-studio-progress');
+assert.match(await card.locator('#tools .error').innerText(),/失败/);
+assert.match(await card.locator('#tools .unknown').innerText(),/已返回/);
+assert.equal(await card.locator('#tools .done, #plan > *').count(),0);
+await publishStats(null);
 await page.locator('#codex-studio-progress #fold').click();
 await page.locator('#codex-studio-progress #close').click();
 await wait();assert(!await page.locator('#codex-studio-progress').isVisible());
@@ -164,6 +196,57 @@ assert(Math.abs(scaledAction.y+scaledAction.height/2-scaledInput.y-scaledInput.h
 assert(Math.abs(scaledInput.x+scaledInput.width-scaledAction.x-scaledAction.width/2-21*1.1)<1);
 await page.locator('form').evaluate(el=>el.style.removeProperty('zoom'));await wait();
 await showcase?.home(page);
+// The real home view includes a title and a scroll container above the editor.
+// At 820 x 730 with the sidebar open the composer is only 528 CSS pixels wide.
+{
+  const layout=await page.evaluateHandle(()=>{
+    const main=document.querySelector('main'), form=main.querySelector('form');
+    const title=document.createElement('div');
+    title.className='GreetingRegion-test';
+    title.innerHTML='<div class="Greeting-test"><div style="display:flex;align-items:center"><button data-testid="home-icon">◇</button><span class="heading-xl">准备做点什么？</span></div></div>';
+    main.prepend(title);
+    form.classList.add('ComposerRegion-test');
+    const style=document.createElement('style');
+    style.textContent='main{position:fixed;inset:46px 0 0 260px;min-height:0;width:auto;overflow:auto;justify-content:flex-start;padding:6px 16px 16px} main > *{flex:none} .ComposerLayoutFooter-test{margin-bottom:35px}';
+    document.head.append(style);
+    return {restore(){title.remove();style.remove();form.classList.remove('ComposerRegion-test')}};
+  });
+  const checkFooter=async(width,height)=>{
+    await page.setViewportSize({width,height});
+    await wait();
+    const [bar,glass,heat,rail,pets]=await Promise.all(['.bar','[data-san-glass]','.heat','#utility','.pets'].map(bounds));
+    const pageTop=await page.locator('main').evaluate(main=>main.scrollTop);
+    console.log('home layout',width,height,'bar bottom',Math.ceil(bar.y+bar.height),'heat',heat?.height);
+    if(process.env.STUDIO_SHOTS && await page.locator('.heat i').count()===182)await page.screenshot({path:join(process.env.STUDIO_SHOTS,'home-'+width+'x'+height+'.png'),animations:'disabled',scale:'css'});
+    assert.equal(pageTop,0,'the user should not have to scroll the home page');
+    assert(bar.y+bar.height<=height-8,'full status bar visible on first screen');
+    assert(bar.y>=glass.y+glass.height && rail.y+rail.height<=glass.y);
+    assert(rail.x+rail.width<=pets.x || rail.y+rail.height<=pets.y+16);
+    if(heat){
+      const panel=await bounds('.home-panel');
+      assert(heat.y+heat.height<=panel.y+panel.height+1,'heatmap stays inside the panel');
+      assert(rail.y>=panel.y+panel.height);
+    }
+  };
+  await checkFooter(820,730);
+  await page.locator('.toolbar button').nth(3).click();
+  await checkFooter(820,730);
+  assert.equal(await page.locator('.heat i').count(),30);
+  await page.locator('.toolbar button').nth(2).click();
+  await checkFooter(796,680);
+  await checkFooter(900,720);
+  await checkFooter(896,786);
+  await checkFooter(740,630);
+  await page.locator('.greeting').click();
+  await checkFooter(740,630);
+  await page.locator('.greeting').click();
+  await checkFooter(960,780);
+  await layout.evaluate(f=>f.restore());
+  await layout.dispose();
+  await page.setViewportSize({width:1050,height:840});
+  await wait();
+}
+
 // Some Codex builds put a relative rail directly in the block composer root.
 // The first menu trigger has no navigation target, and the second is wrapped.
 {

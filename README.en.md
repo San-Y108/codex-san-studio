@@ -8,23 +8,23 @@ San Studio adds five animated companions, a usage heatmap and a collapsible task
 
 ## Download a portable ZIP
 
-**[v1.0.4 release](https://github.com/San-Y108/codex-san-studio/releases/tag/v1.0.4)** · [SHA-256 checksums](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/SHA256SUMS.txt)
+**[v1.0.5 release](https://github.com/San-Y108/codex-san-studio/releases/tag/v1.0.5)** · [SHA-256 checksums](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.5/SHA256SUMS.txt)
 
 Install a compatible Codex desktop client, sign in and use a local conversation once. The four downloads below include Node.js. You can skip npm and the original Powertools installation. The source archives are for developers.
 
 | Computer | Direct ZIP download | Launch after extraction |
 | --- | --- | --- |
-| Mac with Apple silicon (M series) | [macOS ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-macos-arm64.zip) | `Start.command` |
-| Mac with an Intel processor | [macOS x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-macos-x64.zip) | `Start.command` |
-| 64-bit Windows on Intel or AMD | [Windows x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-windows-x64.zip) | `Start.cmd` |
-| Windows on Arm | [Windows ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/San-Studio-v1.0.4-windows-arm64.zip) | `Start.cmd` |
+| Mac with Apple silicon (M series) | [macOS ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.5/San-Studio-v1.0.5-macos-arm64.zip) | `Start.command` |
+| Mac with an Intel processor | [macOS x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.5/San-Studio-v1.0.5-macos-x64.zip) | `Start.command` |
+| 64-bit Windows on Intel or AMD | [Windows x64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.5/San-Studio-v1.0.5-windows-x64.zip) | `Start.cmd` |
+| Windows on Arm | [Windows ARM64](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.5/San-Studio-v1.0.5-windows-arm64.zip) | `Start.cmd` |
 
 On macOS, check **Apple menu → About This Mac**. On Windows, check **Settings → System → About → System type**. Linux is currently unsupported.
 
 ## First launch
 
-1. **Verify and extract the entire ZIP.** Compare the digest with the matching entry in [SHA256SUMS.txt](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.4/SHA256SUMS.txt). Use `shasum -a 256 <filename>` on macOS or `Get-FileHash <filename> -Algorithm SHA256` in Windows PowerShell, replacing `<filename>` with the ZIP name. Double-click the ZIP on macOS or choose **Extract All** on Windows. Open the extracted `San-Studio` folder and keep its `runtime` folder in place.
-2. **Save your work and quit any normally running client.** Wait for active tasks to finish. On macOS use `⌘ Q`. On Windows check the system tray. If Studio detects an original Powertools startup entry or a window already running Powertools, it stops to avoid a conflict.
+1. **Verify and extract the entire ZIP.** Compare the digest with the matching entry in [SHA256SUMS.txt](https://github.com/San-Y108/codex-san-studio/releases/download/v1.0.5/SHA256SUMS.txt). Use `shasum -a 256 <filename>` on macOS or `Get-FileHash <filename> -Algorithm SHA256` in Windows PowerShell, replacing `<filename>` with the ZIP name. Double-click the ZIP on macOS or choose **Extract All** on Windows. Open the extracted `San-Studio` folder and keep its `runtime` folder in place.
+2. **Save your work and quit any normally running client.** Wait for active tasks to finish. On macOS use `⌘ Q`. On Windows check the system tray. If Studio detects an original Powertools startup entry or a window already running Powertools, it stops to avoid a conflict. On macOS a disabled startup entry can still trigger this check if the launch file remains in place.
 3. **Double-click Start and leave its terminal open.** Studio launches the client or connects to an existing compatible instance. The optional **Install** script saves a separate copy.
 4. **Check the connection.** Open an existing local conversation and click **会话** below the composer to check the title. Double-click `Status.command` or `Status.cmd` to inspect the connection. The message **无完整副本** is normal in portable mode.
 
@@ -37,14 +37,14 @@ The Apple silicon Mac package has been tested for installation, status and remov
 
 ![Six usage metrics, heatmap, project selector and companions above the composer](docs/assets/home.png)
 
-The home view summarizes all local usage or the last 30 or 7 days. Click the greeting to expand the dashboard in small windows. Session counts exclude known subagents. The busiest hour uses local request times. The top model is ranked by token usage. Empty histories show an empty state. All previews here use synthetic data.
+The home view summarizes all local usage or the last 30 or 7 days. In narrow windows the dashboard reduces vertical spacing to keep the composer and status bar visible. Click the greeting to expand or collapse it. Session counts exclude known subagents. The busiest hour uses local request times. The top model is ranked by token usage. Empty histories show an empty state. All previews here use synthetic data.
 
 ## See what Codex is doing
 
 - **会话 · Conversation** shows model requests, token totals and recent turns. **切换** selects another local conversation for statistics only. **恢复自动** follows the active chat again.
 - **上下文 · Context** estimates free space from the most recent request. System reserves and unsent drafts may reduce the space available. **复制 /compact** only copies the command.
-- **工具 · Tools** separates top-level calls from individual actions and shows recorded durations and outcomes. **查看任务浮窗** reopens the card with elapsed time, recent tools and any public plan steps. Private reasoning is never displayed.
-- **额度 · Quota** uses the client's current account data when available. **外观 · Appearance** lets you toggle the companions, glass styling, home view and task card individually.
+- **工具 · Tools** separates top-level calls from individual actions and shows recorded durations and outcomes. **查看任务浮窗** reopens the card with elapsed time, recent tools and the last confirmed public plan. A failed plan update keeps the previous steps. **已返回** means a response arrived without confirmation of success. Explicit errors and nonzero command exit codes are marked **失败**. Private reasoning is never displayed.
+- **额度 · Quota** prefers verified data for the current account. Sidebar-only clients use the labels on the 5-hour and weekly percentages. Unverified values stay blank after account changes. **外观 · Appearance** lets you toggle the companions, glass styling, home view and task card individually.
 
 ![Context and tool panels rendered with synthetic data](docs/assets/details.png)
 

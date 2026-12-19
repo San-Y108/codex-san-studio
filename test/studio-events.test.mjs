@@ -37,7 +37,7 @@ test('streaming tool pairs survive interleaved state events without recounting c
   assert.equal(done.phase,'working');
   assert.equal(done.tools,2);
   assert.equal(old.recentTools[1].status,'running');
-  assert.deepEqual(done.recentTools[1],{at:start+2,name:'exec',doneAt:start+8,durationMs:6,status:'completed',turn:1});
+  assert.deepEqual(done.recentTools[1],{at:start+2,name:'exec',doneAt:start+8,durationMs:6,status:'returned',turn:1});
   assert.equal(done.recentTools[0].durationMs,3);
   event('task_complete',{turn_id:'a',duration_ms:50,time_to_first_token_ms:14},50);
   assert.equal(read().phase,'complete');
@@ -96,11 +96,15 @@ test('sensitive fields are never inspected and only explicit, sanitized public p
     {step:'API_KEY=PRIVATE',status:'pending'},
     {step:'PRIVATE',status:'unsupported'}
   ]})},7);
+  assert.deepEqual(read().plan,[]);
+  item('function_call_output',{call_id:'plan',output:'Plan updated'},8);
   const s = read();
   assert.deepEqual(s.plan,[{step:'检查界面布局',status:'completed'},{step:'测试交互',status:'in_progress'}]);
   assert.deepEqual(s.toolCounts,{'collaboration.spawn_agent':1,mcp:1,update_plan:1});
   assert.doesNotMatch(JSON.stringify(s),/PRIVATE/);
-  event('turn_started',{turn_id:'b'},8);
+  item('function_call',{name:'update_plan',call_id:'pending',plan:[{step:'未确认',status:'pending'}]},9);
+  event('turn_started',{turn_id:'b'},10);
+  item('function_call_output',{call_id:'pending',output:'Plan updated'},11);
   assert.deepEqual(read().plan,[]);
   assert.equal(read().recentTools[0].status,'unknown');
 });
@@ -183,5 +187,89 @@ test('hosted results are terminal while client calls await their separate output
   assert.equal(read().phase,'working');
   event('task_complete',{turn_id:'t'},20);
   assert.deepEqual(read().recentTools.slice(0,2).map(t=>t.status),['failed','aborted']);
-  assert(read().recentTools.slice(2).every(t=>t.status==='completed'));
+  assert(read().recentTools.slice(2).every(t=>t.status===(t.name==='exec_command'?'returned':'completed')));
+});
+
+test('plan proposals stay private until acknowledged and failures keep the last confirmed plan', () => {
+  const {event,item,read} = fixture();
+  event('task_started',{turn_id:'turn'});
+  const old = [{step:'Existing task',status:'in_progress'}];
+  event('update_plan',{plan:old},1);
+  const rejected = [
+    [{output:'unsupported call: update_plan'},'failed'],
+    [{output:'Error: unsupported call: update_plan',status:'completed'},'failed'],
+    [{is_error:true,output:'Plan updated'},'failed'],
+    [{output:{success:false,error:'PRIVATE'}},'failed'],
+    [{output:'{"error":"PRIVATE"}'},'failed'],
+    [{status:'denied'},'failed'],
+    [{status:'aborted'},'aborted'],
+    [{output:'PRIVATE'},'returned'],
+    [{},'returned']
+  ];
+  for (const [i,[output,status]] of rejected.entries()) {
+    const call_id='p'+i;
+    item('function_call',{name:'update_plan',call_id,namespace:'functions',status:'completed',
+      arguments:JSON.stringify({plan:[{step:'PRIVATE',status:'completed'}]})},2*i+2);
+    assert.deepEqual(read().plan,old);
+    assert.doesNotMatch(JSON.stringify(read()),/PRIVATE/);
+    item('function_call_output',{call_id,...output},2*i+3);
+    assert.deepEqual(read().plan,old);
+    assert.equal(read().recentTools[0].status,status);
+    assert.doesNotMatch(JSON.stringify(read()),/PRIVATE/);
+  }
+  event('update_plan',{status:'failed',plan:[]},30);
+  assert.deepEqual(read().plan,old);
+});
+
+test('confirmed updates remain ordered across concurrent calls and direct events', () => {
+  const {event,item,read} = fixture();
+  event('task_started',{turn_id:'turn'});
+  const proposal = (call_id,t) => item('function_call',{name:'update_plan',call_id,
+    plan:[{step:call_id,status:'pending'}]},t);
+  proposal('first',1);
+  proposal('second',2);
+  item('function_call_output',{call_id:'second',status:'success'},3);
+  item('function_call_output',{call_id:'first',output:'Plan updated'},4);
+  assert.deepEqual(read().plan,[{step:'second',status:'pending'}]);
+  proposal('third',5);
+  event('update_plan',{plan:[{step:'Fourth',status:'completed'}]},6);
+  item('function_call_output',{call_id:'third',output:'Plan updated'},7);
+  event('update_plan',{turn_id:'other',plan:[]},8);
+  assert.deepEqual(read().plan,[{step:'Fourth',status:'completed'}]);
+  item('function_call',{name:'update_plan',call_id:'clear',plan:[]},9);
+  item('function_call_output',{call_id:'clear',output:[{type:'input_text',text:'Plan updated'}]},10);
+  assert.deepEqual(read().plan,[]);
+});
+
+test('tool returns, action failures and command exit headers are independent of output content', () => {
+  const {event,item,read} = fixture();
+  event('task_started',{turn_id:'turn'});
+  const cases = [
+    [{output:'Chunk ID: a1\nWall time: 0.002 seconds\nProcess exited with code 71\nOutput:\nPRIVATE'},'failed'],
+    [{output:'Process exited with code 0\nOutput:\nProcess exited with code 1\nPRIVATE'},'completed'],
+    [{output:'{"metadata":{"exit_code":1},"output":"PRIVATE"}'},'failed'],
+    [{exit_code:1,status:'completed'},'failed'],
+    [{output:'Command denied by sandbox'},'failed'],
+    [{output:'PRIVATE\nProcess exited with code 1'},'returned'],
+    [{status:'cancelled'},'aborted'],
+    [{success:true},'completed']
+  ];
+  for (const [i,[output,status]] of cases.entries()) {
+    const call_id = 'tool'+i;
+    item('function_call',{name:'exec_command',call_id},2*i+1);
+    item('function_call_output',{call_id,...output},2*i+2);
+    assert.equal(read().recentTools[0].status,status);
+  }
+  item('function_call',{name:'exec_command',call_id:'one'},20);
+  item('function_call',{name:'exec_command',call_id:'two'},21);
+  event('item_completed',{item:{type:'CommandExecution',call_id:'one',exit_code:71}},22);
+  item('function_call_output',{call_id:'two',exit_code:0},23);
+  item('function_call_output',{call_id:'one',status:'completed'},24);
+  const state=read();
+  assert.deepEqual(state.recentTools.slice(0,2).map(x=>x.status),['completed','failed']);
+  assert.equal(state.recentActions[0].status,'failed');
+  event('item_completed',{item:{type:'CommandExecution',id:'two',status:'failed'}},25);
+  assert.equal(read().recentTools[0].status,'failed');
+  assert.equal(state.recentTools[0].status,'completed');
+  assert.doesNotMatch(JSON.stringify(state),/PRIVATE/);
 });

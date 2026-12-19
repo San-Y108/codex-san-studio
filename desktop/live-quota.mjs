@@ -142,19 +142,34 @@ export function installLiveQuota(enabled = true) {
   let unsubscribe = null;
   let samples = [];
   let signature = '';
+  // Once the client identifies an account or limit, an unscoped sidebar may
+  // belong to the previous login. Never restore that fallback after sign-out.
+  let nativeOnly = true;
   const listeners = new Set();
+
+  function readQueries() {
+    if (!client) return [];
+    try {
+      const queries = client.getQueryCache()?.getAll();
+      if (Array.isArray(queries)) {
+        if (nativeOnly && queries.some(isRelevantQuery)) nativeOnly = false;
+        return queries;
+      }
+    } catch {}
+    nativeOnly = false;
+    return [];
+  }
 
   function readFromClient() {
     if (!client) return false;
     let next = [];
     try {
-      const queries = client.getQueryCache?.()?.getAll?.();
-      next = extractFromQueries(queries);
+      next = extractFromQueries(readQueries());
     } catch {
       // A disappearing cache can indicate a sign-out. Invalidate the old sample.
       next = [];
     }
-    const nextSig = JSON.stringify(next);
+    const nextSig = JSON.stringify([nativeOnly, next]);
     if (nextSig === signature) return false;
     signature = nextSig;
     samples = next;
@@ -195,8 +210,9 @@ export function installLiveQuota(enabled = true) {
   return {
     // A shared renderer can still hold the last account's query after switching.
     // Require both identities and never fill missing windows from another sample.
-    currentWindows(now = Date.now()) {
-      const queries = client?.getQueryCache()?.getAll() ?? [];
+    currentWindows(now = Date.now(), readNative) {
+      const queries = readQueries();
+      if (nativeOnly) return readNative?.() ?? null;
       const info = activeAccount(queries);
       if (!info) return null;
       let latest = null;
@@ -213,10 +229,22 @@ export function installLiveQuota(enabled = true) {
       }
       if (!latest) return null;
       const { sample, at } = latest;
-      const valid = minutes => [sample.primary, sample.secondary].find(w =>
-        w?.minutes === minutes && w.used >= 0 && w.used <= 100 &&
-        (w.resetsAt == null || w.resetsAt * 1000 > now)) ?? null;
-      const five = valid(300), week = valid(10080);
+      const valid = [sample.primary, sample.secondary].filter(w =>
+        w && w.used >= 0 && w.used <= 100 && (w.resetsAt == null || w.resetsAt * 1000 > now));
+      let five = valid.find(w => w.minutes === 300) ?? null;
+      let week = valid.find(w => w.minutes === 10080) ?? null;
+      // Some clients omit durations. A label can identify a verified sample
+      // only when its percentage is an exact, unambiguous match in both directions.
+      if (valid.some(w => w.minutes == null)) {
+        const labels = readNative?.();
+        const bind = (label, other) => {
+          if (!label || label.used === other?.used) return null;
+          const matches = valid.filter(w => w.minutes == null && Math.abs(w.used - label.used) < 1e-8);
+          return matches.length === 1 ? { ...matches[0], minutes: label.minutes } : null;
+        };
+        five ??= bind(labels?.five, labels?.week);
+        week ??= bind(labels?.week, labels?.five);
+      }
       return five || week ? { five, week, at } : null;
     },
     get samples() { return samples; },

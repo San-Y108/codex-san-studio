@@ -704,7 +704,7 @@ export function installSidebar(payload, installRecords, installAppearance, mount
       subscribe: () => () => {},
       dispose() {}
     };
-  const ring = installQuotaRing(i18n);
+  const ring = installQuotaRing(i18n, liveQuota);
   // Local history can span multiple logins. Only offline views may use its
   // unscoped quota snapshots, even if they are newer than the active account.
   const currentQuota = source => payload.offline ? source.quota :
@@ -803,8 +803,10 @@ export function installSidebar(payload, installRecords, installAppearance, mount
   }
   $('#period').onchange = render;
   i18n.subscribe(applyLanguage);
+  let studio;
   liveQuota.subscribe(() => {
     syncRing();
+    studio?.sync(true);
     const merged = mergedReport();
     records.updateLimits?.(merged.limits);
     appearance.setQuota(merged.quota);
@@ -859,11 +861,10 @@ export function installSidebar(payload, installRecords, installAppearance, mount
     close();
     entry.focus();
   });
-  let studio;
   if (typeof installStudio === 'function') {
     try { studio=installStudio({
       view, styles:payload.studioCss, panelStyles:payload.panelCss,
-      current:()=>currentReport, liveQuota,
+      current:()=>currentReport, quotaRing:ring,
       openTools: next=>{ selectTab(next); open(); },
       makeInfo:mountStudioInfo, makePets:mountStudioMascots,
       makeHome:mountStudioHome, makeProgress:mountStudioProgress,

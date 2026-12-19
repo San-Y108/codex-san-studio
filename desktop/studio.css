@@ -185,6 +185,9 @@ body[data-san-active] #app-shell-sidebar [data-app-action-sidebar-thread-active=
 @media (max-height:980px) {
   [class*="GreetingRegion-"]:has(~ [class*="ComposerRegion-"] [data-san-overview]) {
     & > [class*="Greeting-"] {padding-bottom:72px!important}
+    &:has(~ [class*="ComposerRegion-"] [data-san-overview][data-san-stacked]) > [class*="Greeting-"] {
+      padding-bottom:clamp(16px,100dvh - 748px,72px)!important
+    }
     & .min-h-28:has([data-testid=home-icon]) {min-height:0!important}
     & div:has(> [data-testid=home-icon]):has(> .heading-xl) {
       flex-direction:row!important;justify-content:center;gap:12px!important
