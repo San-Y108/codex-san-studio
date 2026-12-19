@@ -108,7 +108,7 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
     if(!btn)return;
     btn.removeAttribute('data-san-shift');btn.style.removeProperty('--san-dx');btn.style.removeProperty('--san-dy');
   }
-  // Home only. The utility bar is an absolute sibling of the native editor.
+  // Home has either an absolute wrapper or a rail in normal flow above the editor.
   // Keep the original buttons, refs, popovers and keyboard navigation in React.
   let workspace;
   function clearWorkspace(){
@@ -117,6 +117,7 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
     watch?.unobserve(bar);
     bar.removeAttribute('data-san-workspace');
     host.removeAttribute('data-san-rail-host');
+    host.removeAttribute('data-san-rail-anchor');
     for(const name of ['--san-rail-y','--san-rail-end'])bar.style.removeProperty(name);
     deck.removeAttribute('data-workspace');
     deck.style.removeProperty('--san-rail-space');
@@ -124,11 +125,14 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
   }
   function placeWorkspace(hit,reservePets){
     const {root,column,frame,home}=hit;
-    const rail=home && first(root,'[data-composer-utility-rail]:has([data-composer-navigation-target="workspace-project"])') ||
-      (home && first(root,'[data-composer-utility-bar-scroll-area]:has([data-composer-navigation-target="workspace-project"])'));
-    let bar=rail;
-    while(bar && bar!==root && bar!==column && getComputedStyle(bar).position!=='absolute')bar=bar.parentElement;
-    const host=bar?.offsetParent;
+    if(!home){clearWorkspace();return;}
+    const rail=first(root,'[data-composer-utility-rail]:has([data-composer-navigation-target="workspace-project"])') ||
+      first(root,'[data-composer-utility-bar-scroll-area]:has([data-composer-navigation-target="workspace-project"])');
+    const direct=rail?.closest('[data-composer-rail]');
+    const inline=direct?.parentElement===root;
+    let bar=inline ? direct : rail;
+    while(!inline && bar && bar!==root && bar!==column && getComputedStyle(bar).position!=='absolute')bar=bar.parentElement;
+    const host=inline ? root : bar?.offsetParent;
     if(!bar || bar===root || bar===column || !host || !root.contains(host) ||
         bar.contains(hit.editor) || bar.querySelectorAll('[data-composer-rail-item]').length>1){
       clearWorkspace();return;
@@ -137,6 +141,7 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
       clearWorkspace();
       workspace={bar,host};
       watch.observe(bar);
+      if(inline && getComputedStyle(host).position==='static')host.setAttribute('data-san-rail-anchor','');
       host.setAttribute('data-san-rail-host','');
       bar.setAttribute('data-san-workspace','');
       deck.setAttribute('data-workspace','');
@@ -275,6 +280,7 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
       homePanel??=makeHome(welcome);
       homePanel.update({studio:activeReport.studio,compact:innerHeight<680 || width<490});
     }
+    top.toggleAttribute('data-san-overview',showHome && !!welcome.querySelector('.home-panel:not([hidden])'));
     const showPets=prefs.pets && !blocked && innerHeight>390;
     setHidden(pets,!showPets);
     setHidden(top,!showHome&&!showPets&&!home);

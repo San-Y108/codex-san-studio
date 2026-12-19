@@ -87,6 +87,7 @@ body[data-san-active] #app-shell-sidebar [data-app-action-sidebar-thread-active=
 @media(prefers-reduced-transparency:reduce){[data-san-composer]{--san-fill:white}[data-san-composer][data-san-night]{--san-fill:#191919}}
 
 /* Keep the native device/project picker just above the editable surface. */
+[data-san-rail-anchor] {position:relative!important}
 [data-san-rail-host] {margin-block:0!important;--home-composer-below-rail-space:0px!important}
 [data-san-workspace] {
   position:absolute!important;top:var(--san-rail-y,0px)!important;bottom:auto!important;
@@ -94,13 +95,19 @@ body[data-san-active] #app-shell-sidebar [data-app-action-sidebar-thread-active=
   width:auto!important;max-width:100%!important;min-width:0!important;z-index:4!important;
   -webkit-app-region:no-drag
 }
+[data-san-workspace][data-composer-rail] {
+  margin:0!important;padding:0!important;overflow:visible!important;border-radius:0!important;
+  background:transparent!important;border:0!important;box-shadow:none!important
+}
+[data-san-workspace][data-composer-rail],
 [data-san-workspace] [data-composer-rail] {
   --composer-rail-above:1!important;--composer-rail-below:0!important;--composer-rail-tuck:0px!important;
   margin-block:0!important;padding-block:0!important
 }
 /* Leave the original scroll container, menu triggers and keyboard navigation intact. */
 [data-san-workspace] :is([data-composer-utility-rail],[data-composer-utility-bar-scroll-area]),
-[data-san-workspace] [data-composer-utility-rail] > :has([data-composer-utility-bar-scroll-area]) {
+[data-san-workspace] [data-composer-utility-rail] > :has([data-composer-utility-bar-scroll-area]),
+[data-san-workspace] [data-composer-footer-responsive]:has([data-composer-utility-bar-scroll-area]) {
   min-width:0!important;max-width:100%!important;margin:0!important;padding:0!important;
   background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;
   height:auto!important
@@ -117,22 +124,38 @@ body[data-san-active] #app-shell-sidebar [data-app-action-sidebar-thread-active=
   --san-picker-bg:rgba(46,46,46,.82);--san-picker-border:rgba(255,255,255,.15);
   --san-picker-hover:rgba(255,255,255,.1)
 }
+/* Recent desktop builds omit run-location on the first device dropdown. */
+[data-san-workspace] [data-composer-utility-bar-scroll-area] > div > button[aria-haspopup=menu]:first-child:has([data-composer-dropdown-foreground]),
 [data-san-workspace] :is([data-composer-navigation-target=run-location],[data-composer-navigation-target=workspace-project]) {
   box-sizing:border-box!important;display:inline-flex;align-items:center;gap:6px!important;
   height:28px!important;min-height:28px!important;min-width:0;max-width:100%;padding:0 10px!important;
   font-size:12.5px!important;font-weight:400!important;line-height:18px!important;
   background:var(--san-picker-bg)!important;border:1px solid var(--san-picker-border)!important;border-radius:8px!important
 }
+[data-san-workspace] [data-composer-utility-bar-scroll-area] > div > button[aria-haspopup=menu]:first-child,
 [data-san-workspace] [data-composer-navigation-target=run-location] {flex-shrink:0}
+[data-san-workspace] [data-composer-utility-bar-scroll-area] > div:has([data-clear-selector-available]) {
+  width:100%!important
+}
+[data-san-workspace] [data-clear-selector-available]:has([data-composer-navigation-target=workspace-project]) {
+  min-width:0!important;flex:0 1 auto
+}
 [data-san-workspace] [data-composer-navigation-target=workspace-project] {
   flex:0 1 auto;min-width:0!important;overflow:hidden;white-space:nowrap
+}
+/* The host collapses the folder name below 475px, even with ample space. */
+[data-san-workspace] [data-composer-navigation-target=workspace-project] [class*="ComposerDropdownLabelText-"] > span:has([data-tooltip-overflow-target]) {
+  --footer-collapsed-display:block!important;max-width:min(230px,36vw)!important;
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 }
 [data-san-workspace] [data-composer-navigation-target=workspace-project] > span:not(:has(svg)) {
   min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
 }
+[data-san-workspace] [data-composer-utility-bar-scroll-area] > div > button[aria-haspopup=menu]:first-child svg,
 [data-san-workspace] :is([data-composer-navigation-target=run-location],[data-composer-navigation-target=workspace-project]) svg {
   width:14px;height:14px;flex:none
 }
+[data-san-workspace] [data-composer-utility-bar-scroll-area] > div > button[aria-haspopup=menu]:first-child:is(:hover,[aria-expanded=true]),
 [data-san-workspace] :is([data-composer-navigation-target=run-location],[data-composer-navigation-target=workspace-project]):is(:hover,[aria-expanded=true]) {
   background:var(--san-picker-hover)!important
 }
@@ -142,6 +165,9 @@ body[data-san-active] #app-shell-sidebar [data-app-action-sidebar-thread-active=
 [data-san-composer][data-composer-placement=home] [data-san-split] [data-san-glass] {
   --composer-editor-padding:0px!important;--composer-editor-min-height:36px!important;
   box-sizing:border-box;min-height:46px;padding:4px 38px 4px 8px!important;margin-bottom:6px!important
+}
+[data-san-composer][data-composer-placement=home] [data-san-split] [data-san-glass] > [data-composer-input-layout=multiline] {
+  padding-block:0!important
 }
 [data-san-composer][data-composer-placement=home] [data-san-split] .ProseMirror[contenteditable=true] {
   box-sizing:border-box;min-height:36px!important;padding:7px 6px!important;
@@ -153,3 +179,20 @@ body[data-san-active] #app-shell-sidebar [data-app-action-sidebar-thread-active=
   padding:0!important;border-radius:6px!important
 }
 [data-san-composer][data-composer-placement=home] [data-san-split] button[data-san-action=send]::after {width:15px;height:15px}
+
+/* Keep the native title and clickable home icon on one line when the expanded
+   dashboard would otherwise push the composer below the window. */
+@media (max-height:980px) {
+  [class*="GreetingRegion-"]:has(~ [class*="ComposerRegion-"] [data-san-overview]) {
+    & > [class*="Greeting-"] {padding-bottom:72px!important}
+    & .min-h-28:has([data-testid=home-icon]) {min-height:0!important}
+    & div:has(> [data-testid=home-icon]):has(> .heading-xl) {
+      flex-direction:row!important;justify-content:center;gap:12px!important
+    }
+    & [data-testid=home-icon] {width:32px!important;height:32px!important;flex:none}
+    & .heading-xl {font-size:20px!important;line-height:28px!important}
+  }
+  [class*="ComposerChrome-"]:has([data-san-overview]) [class~="group/home-suggestions"] .min-h-32 {
+    min-height:0!important;padding-block:4px!important
+  }
+}

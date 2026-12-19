@@ -138,6 +138,76 @@ await choose(4,7,'00:00–01:00','9');
 await choose(3,30,'23:00–00:00','42');
 await choose(2,182,'14:00–15:00','214');
 await showcase?.home(page);
+// Some Codex builds put a relative rail directly in the block composer root.
+// The first menu trigger has no navigation target, and the second is wrapped.
+{
+  const fixture=await page.evaluateHandle(()=>{
+    const root=document.querySelector('form'), original=document.querySelector('#utility');
+    const input=root.querySelector('[data-composer-input-layout=multiline]');
+    original.remove();
+    root.style.display='block';
+    input.style.paddingTop='14px';
+    const rail=document.createElement('div');
+    rail.id='relative-rail';
+    rail.dataset.composerRail='';
+    rail.dataset.composerRailPlacement='above';
+    rail.style.cssText='position:relative;margin:0 13px -20px;padding-bottom:16px';
+    rail.innerHTML=`<div data-composer-utility-rail data-composer-rail-item><div><div>
+      <div data-composer-footer-responsive style="padding:6px 0">
+        <div data-composer-utility-bar-scroll-area style="overflow:auto">
+          <div class="flex" style="display:flex;align-items:center;gap:4px">
+            <button type="button" aria-haspopup="menu"><span data-composer-dropdown-foreground>此计算机</span></button>
+            <div data-clear-selector-available><button type="button" data-composer-navigation-target="workspace-project">
+              <span class="ComposerDropdownLabelText-test"><span style="--footer-collapsed-display:none;display:var(--footer-collapsed-display)">
+                <span data-tooltip-overflow-target>示例项目</span>
+              </span></span>
+            </button></div>
+          </div>
+        </div>
+      </div>
+    </div></div></div>`;
+    const clicks=[0,0];
+    rail.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>clicks[i]++);
+    root.prepend(rail);
+    return {rail,clicks,restore(){
+      rail.remove();
+      root.style.removeProperty('display');
+      input.style.removeProperty('padding-top');
+      root.querySelector('.ComposerLayoutRoot-test').prepend(original);
+    }};
+  });
+  const buttons=page.locator('#relative-rail button');
+  for(const step of [0,1,2]){
+    if(step)await page.locator('.greeting').click();
+    const expanded=step!==1;
+    await wait();
+    assert.equal(await page.locator('.heat').isVisible(),expanded);
+    const [device,project,glass,pets,anchor]=await Promise.all([
+      buttons.nth(0).boundingBox(),buttons.nth(1).boundingBox(),bounds('[data-san-glass]'),
+      bounds('.pets'),bounds(expanded?'.home-panel':'.greeting')
+    ]);
+    assert.equal(glass.height,46);
+    await visible('#relative-rail [data-tooltip-overflow-target]');
+    assert.equal(project.y,device.y);
+    assert.equal(project.x-device.x-device.width,8);
+    assert(project.y>=anchor.y+anchor.height && project.x+project.width<=pets.x,'relative rail clears header and pets');
+    assert(Math.abs(glass.y-project.y-project.height-8)<=1.5,'picker gap includes the fixture surface border');
+    for(const box of [device,project])assert.equal(box.height,28);
+    assert(await buttons.evaluateAll(nodes=>nodes.every(button=>{
+      const css=getComputedStyle(button);
+      return css.backgroundColor.includes('255, 255, 255') && css.borderTopWidth==='1px' && css.borderTopStyle==='solid';
+    })),'both native menu buttons have white fill and an outline');
+    for(const button of [buttons.nth(0),buttons.nth(1)])await button.click({timeout:2200});
+  }
+  assert.deepEqual(await fixture.evaluate(f=>f.clicks),[3,3]);
+  await fixture.evaluate(({rail})=>rail.insertAdjacentHTML('beforeend','<div data-composer-rail-item>Additional item</div>'));
+  await wait();
+  assert.equal(await page.locator('[data-san-workspace]').count(),0,'leave a multi-item native rail in place');
+  assert.equal(await fixture.evaluate(({rail})=>getComputedStyle(rail).position),'relative');
+  await fixture.evaluate(f=>f.restore());
+  await fixture.dispose();
+  await wait();
+}
 await page.locator('.greeting').click();assert(!await page.locator('.heat').isVisible());
 await checkRail(false);
 // Some builds lay out the Studio siblings inside a relative flex column.
