@@ -16,13 +16,13 @@
 macOS 示例
 
 ```sh
-shasum -a 256 San-Studio-v1.0.0-macos-arm64.zip
+shasum -a 256 San-Studio-v1.0.1-macos-arm64.zip
 ```
 
 Windows PowerShell 示例
 
 ```powershell
-Get-FileHash .\San-Studio-v1.0.0-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\San-Studio-v1.0.1-windows-x64.zip -Algorithm SHA256
 ```
 
 核对同名条目的全部散列值。若不一致，停止使用该包。完整解压到独立目录，保留 `San-Studio` 内的目录结构和 `runtime`。发行包自带 Node.js 24.24.0，无需另外安装 Node 或 npm。

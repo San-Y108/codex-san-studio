@@ -1,4 +1,4 @@
-// Stand-alone renderer helper. Only aggregate daily usage is needed by this view.
+// Stand-alone renderer helper. This view only needs aggregated daily and period usage.
 export function mountStudioHome(host) {
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -23,20 +23,10 @@ export function mountStudioHome(host) {
   }
   const style = el('style', '', `
     .home {container:studio-home/inline-size}
-    .home .greeting {max-width:100%;line-height:1.24}
+    .home .greeting {max-width:100%}
     .home .greeting svg:first-child {transition:transform .35s ease}
     .home .greeting:hover svg:first-child {transform:rotate(30deg)}
-    .home .home-panel {padding:9px 12px 10px}
-    .home .toolbar {margin-bottom:7px}
-    .home .tabs button {padding:3px 7px}
-    .home .cell {padding:5px 9px;gap:1px}
-    .home .cell small {font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    .home .cell b {line-height:1.3;letter-spacing:-.2px}
-    .home .heat {gap:2.5px;margin-top:9px}
-    .home .heat i {height:clamp(6px,.9vh,7px);border-radius:2px}
-    .home .heat i:not([data-v]) {background:color-mix(in srgb,var(--blue) 8%,var(--tile))}
-    .home .heat i:hover {outline:1.5px solid var(--blue);outline-offset:0}
-    .home .heat[data-daily] {height:63px;align-items:end;grid-template-rows:1fr;gap:4px}
+    .home .heat[data-daily] {aspect-ratio:456/120;grid-auto-columns:1fr;align-items:end;grid-template-rows:1fr;gap:4px}
     .home .heat[data-daily] i {height:var(--bar-height);min-height:3px;border-radius:3px 3px 1px 1px}
     .home .heat-labels {display:flex;align-items:center;justify-content:space-between;gap:4px;
       margin:4px 0 0;line-height:14px;font-size:10px;color:var(--muted);white-space:nowrap}
@@ -53,7 +43,7 @@ export function mountStudioHome(host) {
       .home .tabs {gap:1px}
       .home .tabs button {padding-inline:4px}
       .home .cell {padding-inline:6px}
-      .home .cell b {font-size:13px}
+      .home .grid {grid-template-columns:repeat(2,minmax(0,1fr))}
       .home .home-model {gap:5px;grid-template-columns:minmax(50px,1fr) 25% 50px 36px}
       .home .heat {gap:2px}
     }
@@ -63,7 +53,6 @@ export function mountStudioHome(host) {
       .home .home-track {display:none}
     }
     @media(max-height:690px) {
-      .home .heat-labels {display:none}
       .home .home-models {max-height:81px}
     }`);
   const heading = el('button', 'greeting');
@@ -78,7 +67,7 @@ export function mountStudioHome(host) {
   const controls = el('div', 'toolbar'), content = el('div', 'home-content');
   const buttons = [];
   let pending=false;
-  let mode = 'overview', range = 0, small = false, calendar, days, cacheKey, disposed = false;
+  let mode = 'overview', range = 0, small = false, calendar, days, ranges, cacheKey, disposed = false;
   const preferences = new Map();
   function group(label, options, selected, select) {
     const wrap = el('div', 'tabs');
@@ -112,11 +101,20 @@ export function mountStudioHome(host) {
   function overview(rows) {
     const sum = name => rows.reduce((n, row) => n + number(row[name]), 0);
     const grid = el('div', 'grid');
-    // Sessions are unique per date only. Adding them would overcount multi-day threads.
-    for (const [name, count] of [['活跃天数', rows.length], ['请求次数', sum('calls')], ['总 Tokens', sum('total')]]) {
+    // Only the local report can deduplicate sessions spanning multiple days.
+    const period = ranges?.[range];
+    const hour = period?.peakHour;
+    const clock = n => String(n % 24).padStart(2, '0') + ':00';
+    const peak = Number.isInteger(hour) ? clock(hour) + '–' + clock(hour + 1) : null;
+    const metrics = [
+      ['会话数', period?.sessions], ['请求次数', sum('calls')], ['总 Tokens', sum('total')],
+      ['活跃天数', rows.length], ['高峰时段', peak], ['常用模型', period?.model]
+    ];
+    for (const [name, value] of metrics) {
       const cell = el('div', 'cell');
-      cell.append(el('small', '', name), el('b', '', format(count)));
-      cell.title = name + ' · ' + full.format(count);
+      const numeric = Number.isFinite(value);
+      cell.append(el('small', '', name), el('b', '', numeric ? format(value) : value ?? '—'));
+      cell.title = name + ' · ' + (numeric ? full.format(value) : value ?? '无记录');
       grid.append(cell);
     }
     const heat = el('div', 'heat');
@@ -182,7 +180,7 @@ export function mountStudioHome(host) {
       panel.hidden = !open;
     }
     if (!open) return;
-    const key = [mode, range, calendar, pending, JSON.stringify(days)].join('|');
+    const key = [mode, range, calendar, pending, JSON.stringify(days), JSON.stringify(ranges?.[range])].join('|');
     if (key === cacheKey) return;
     cacheKey = key;
     for (const refresh of buttons) refresh();
@@ -200,7 +198,9 @@ export function mountStudioHome(host) {
     const now = new Date();
     const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000;
     const narrow = Boolean(compact);
-    if (days === studio?.days && small === narrow && calendar === today) return;
+    if (days === studio?.days && ranges === studio?.ranges && small === narrow &&
+        pending === Boolean(studio?.pending) && calendar === today) return;
+    ranges = studio?.ranges;
     pending=Boolean(studio?.pending);
     days = Array.isArray(studio?.days) ? studio.days : [];
     calendar = today;
@@ -216,7 +216,7 @@ export function mountStudioHome(host) {
       heading.remove();
       panel.remove();
       delete host.dataset.dots;
-      days = cacheKey = null;
+      days = ranges = cacheKey = null;
     }
   };
 }

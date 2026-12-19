@@ -77,6 +77,67 @@ test('Studio day stats include legacy token deltas but only identified requests 
   assert.deepEqual(await f.read(), report);
 });
 
+const requestAt = (thread_id, response_id, time, model, tokens = 100) =>
+  row('token_usage_record', { thread_id, response_id, model, usage:{ total_tokens:tokens } }, +time - now);
+
+test('Studio ranges use inclusive local days, unique parent sessions and all identified calls', async t => {
+  const f = await fixture(t);
+  // The seven calendar days span a daylight-saving change in North America.
+  const snapshot = new Date(2027, 2, 17, 12);
+  const at = (ago, hour = 0) => new Date(2027, 2, 17 - ago, hour);
+  const old = id.slice(0,-1) + '3', child = id.slice(0,-1) + '4';
+  await f.write(id, [
+    requestAt(id, 'a', snapshot, 'fresh'),
+    requestAt(id, 'a', snapshot, 'duplicate', 99999),
+    requestAt(id, 'b', at(1, 12), 'fresh'),
+    requestAt(id, 'first', at(6), 'fresh'),
+    requestAt(id, 'outside7', +at(6) - 1, 'month', 1500),
+    ...Array.from({ length:4 }, (_,i) => requestAt(id, 'week' + i, at(7, 23), 'fresh')),
+    requestAt(id, 'future', +snapshot + 1, 'future', 99999)
+  ]);
+  await f.write(next, [requestAt(next, 'outside7', snapshot, 'duplicate', 99999),
+    requestAt(next, 'first30', at(29), 'month')], true);
+  await f.write(old, [requestAt(old, 'outside30', +at(29) - 1, 'archive', 3000),
+    ...Array.from({ length:7 }, (_,i) => requestAt(old, 'old' + i, at(32, 3), 'archive'))], true);
+  await f.write(child, [requestAt(child, 'x', at(1), 'agent', 500), requestAt(child, 'y', at(2), 'agent', 500)],
+    false, {source:{subagent:{thread_spawn:{parent_thread_id:id}}}});
+  const data = await f.read(snapshot);
+  assert.deepEqual(data.ranges, {
+    0:{sessions:3, peakHour:3, model:'archive'},
+    7:{sessions:1, peakHour:0, model:'agent'},
+    30:{sessions:2, peakHour:23, model:'month'}
+  });
+  // Existing day totals retain the subagent and the cross-file duplicate is filtered.
+  assert.equal(data.days.find(day => day.date === '2027-03-16').sessions, 2);
+  assert.equal(data.days.reduce((sum,day) => sum + day.calls, 0), 19);
+  assert.deepEqual((await f.read(snapshot)).ranges, data.ranges);
+});
+
+test('Studio model ties use request counts then names, tied peak hours prefer the earliest', async t => {
+  const f = await fixture(t);
+  const at = hour => new Date(2026, 11, 5, hour);
+  await f.write(id, [
+    requestAt(id,'a',at(4),'aaa-single',1000),
+    requestAt(id,'b',at(8),'zeta',500), requestAt(id,'c',at(8),'zeta',500),
+    requestAt(id,'d',at(4),'alpha',500), requestAt(id,'e',at(6),'alpha',500)
+  ]);
+  assert.deepEqual((await f.read()).ranges[7], { sessions:1, peakHour:4, model:'alpha' });
+});
+
+test('Studio ranges never invent a peak or model for missing data or expose thread identifiers', async t => {
+  const f = await fixture(t);
+  const empty = { sessions:0, peakHour:null, model:null };
+  assert.deepEqual((await f.read()).ranges, { 0:empty, 7:empty, 30:empty });
+  await f.write(id, [event('token_count', { info:{ total_token_usage:usage } })]);
+  assert.deepEqual((await f.read()).ranges[0], { sessions:1, peakHour:null, model:null });
+  await f.write(next, [requestAt(next,'a',now,undefined), requestAt(next,'b',now,id),
+    requestAt(next,'c',now,'unsafe/model')]);
+  const ranges = (await f.read()).ranges;
+  assert.deepEqual(ranges[30], { sessions:2, peakHour:12, model:null });
+  assert(!JSON.stringify(ranges).includes(id));
+  assert(!JSON.stringify(ranges).includes(next));
+});
+
 test('Studio ignores inherited fork events and resets after context compaction or cancellation', async t => {
   const f = await fixture(t);
   await f.write(next, [event('task_started',{turn_id:'parent'},-3000),call('shell','parent',-2600),

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import pkg from '../package.json' with { type:'json' };
 import { createSidebarMounter, probeSidebar } from '../desktop/mount-sidebar.mjs';
 import { installSidebar, mountEntry } from '../desktop/renderer.mjs';
 
@@ -83,7 +84,7 @@ test('createSidebarMounter scans once and omits duplicate currentReport when hom
   assert.equal(capturedPayload.report.tag, 1);
   assert.equal('currentReport' in capturedPayload, false);
   assert.equal(typeof capturedPayload.build?.version, 'string');
-  assert.equal(capturedPayload.build.version, '1.0.0');
+  assert.equal(capturedPayload.build.version, pkg.version);
   assert.equal(capturedPayload.build.commit, null);
 });
 

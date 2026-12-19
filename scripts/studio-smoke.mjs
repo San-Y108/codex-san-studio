@@ -20,7 +20,11 @@ const report=await buildReport({home:dir});
 const now=showcase?.sampleTime ?? Date.now();
 const localDay=ms=>new Date(ms).toISOString().slice(0,10);
 report.studio={threads:{[id]:{context:{used:33220,window:258000,at:now},total:1567730,input:1330000,cached:1160000,output:237730,turns:7,calls:19,tools:12,turnTools:3,startedAt:now-54000,at:now,history:[{at:now,total:53240,input:52000,cached:46000,output:1240,model:'Codex'}],lastTool:'exec_command',model:'Codex'}},
-days:Array.from({length:130},(_,i)=>({date:localDay(now-(129-i)*86400000),calls:(i*17)%47,total:((i*i*27881)%83)*10003,models:{Codex:9000}}))};
+ranges:{0:{sessions:214,peakHour:14,model:'Codex'},30:{sessions:42,peakHour:23,model:'Codex'},7:{sessions:9,peakHour:0,model:'Codex'}},
+days:Array.from({length:182},(_,i)=>{
+  const total=3200+((i*i*49+i*27+9)%193)**2*23;
+  return {date:localDay(now-(181-i)*86400000),calls:Math.ceil(total/22000),total,models:{Codex:total}};
+}).filter((_,i)=>i%13!==1 && (i%7<5 || i%11<4))};
 await showcase?.prepare(page,report,id);
 await page.setContent('<!doctype html><html lang="zh-CN"><head><style>'+
   '*{box-sizing:border-box}body{margin:0;font:14px -apple-system,sans-serif;color:#282523;background:#fffeff}.dark{color-scheme:dark}.dark body{background:#191919;color:#eee}#app-shell-sidebar{position:absolute;left:0;top:0;width:100px;display:flex;flex-direction:column;opacity:0;pointer-events:none}main{width:100%;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:end;padding:18px 20px 29px}form{display:flex;flex-direction:column;width:100%;max-width:820px}button{font:inherit;background:transparent;border:none;color:inherit;cursor:pointer}button[type=submit]{width:30px;height:30px;background:black;display:grid;place-items:center;border-radius:100%}.ComposerLayoutRoot-test,.ComposerSurface-test{display:flex;flex-direction:column;position:relative}.ComposerSurface-test{background:#ddd;border:1px solid #bbb;border-radius:30px}.MultilineInput-test{padding:10px}.ProseMirror{padding:11px 7px;outline:none;font-size:15px;color:#92898a}.ComposerLayoutFooter-test{display:flex;align-items:center;justify-content:space-between;color:inherit;padding:0 2px;font-size:13px}.ComposerLayoutFooter-test>div{display:flex;align-items:center;gap:12px}.sample{font-size:11px;opacity:.55;position:fixed;top:16px;left:22px}.compact .ComposerLayoutFooter-test{gap:5px}.compact .extra{display:none}'+
@@ -107,7 +111,32 @@ const checkRail=async narrow=>{
   assert(await page.evaluate(()=>window.picker===document.querySelector('[data-composer-navigation-target=workspace-project]')));
 };
 await checkRail(false);
-await wait();await visible('.greeting');await visible('.heat');await shot('studio-home',375,465);
+await wait();await visible('.greeting');await visible('.heat');
+const bounds=selector=>page.locator(selector).first().boundingBox();
+await page.mouse.move(5,5);
+const topY=Math.max(0,Math.floor((await bounds('[data-san-top]')).y)-20);
+await shot('studio-home',topY,840-topY);
+const panel=await bounds('.home-panel'), square=await bounds('.heat i');
+assert.equal(panel.width,480);
+assert.equal(await page.locator('.cell').count(),6);
+assert.equal(await page.locator('.heat i').count(),182);
+assert(Math.abs(square.width-square.height)<.1 && square.width>14);
+assert.equal((await bounds('[data-san-glass]')).height,46);
+for(const key of ['workspace-project','run-location']){
+  const chip=await bounds('[data-composer-navigation-target='+key+']');
+  assert.equal(chip.height,28);
+  assert(chip.y>panel.y+panel.height && chip.width<170);
+}
+const choose=async (i,count,peak,sessions)=>{
+  await page.locator('.toolbar button').nth(i).click();
+  assert.equal(await page.locator('.heat i').count(),count);
+  assert.equal(await page.locator('.cell b').first().textContent(),sessions);
+  assert.equal(await page.locator('.cell b').nth(4).textContent(),peak);
+  assert(Math.abs((await bounds('.home-panel')).height-panel.height)<1);
+};
+await choose(4,7,'00:00–01:00','9');
+await choose(3,30,'23:00–00:00','42');
+await choose(2,182,'14:00–15:00','214');
 await showcase?.home(page);
 await page.locator('.greeting').click();assert(!await page.locator('.heat').isVisible());
 await checkRail(false);
@@ -115,12 +144,51 @@ await checkRail(false);
 await page.evaluate(()=>{
   document.querySelector('form').style.display='grid';
   document.querySelector('#utility').style.inset='100% 0 auto';
+  const scroll=document.querySelector('[data-composer-utility-bar-scroll-area]');
+  const inner=document.createElement('div'), outer=document.createElement('div');
+  inner.style.cssText='display:flex;align-items:center;padding:2px;gap:3px';
+  outer.style.cssText='padding:6px 0';
+  inner.append(...scroll.children);scroll.append(inner);
+  scroll.replaceWith(outer);outer.append(scroll);
   window.dispatchEvent(new Event('resize'));
 });
 await checkRail(false);
 await page.setViewportSize({width:430,height:825});
 await checkRail(true);
 await shot('studio-rail-narrow',410,415);
+await page.evaluate(()=>{
+  const text=document.createElement('span');
+  text.textContent='Long sample folder '.repeat(8);
+  window.picker.lastChild.replaceWith(text);
+  document.documentElement.classList.add('dark');
+  const btn=document.querySelector('form button[type=submit]');
+  btn.dataset.composerVoiceStart='';
+  btn.setAttribute('aria-label','语音');
+  window.dispatchEvent(new Event('resize'));
+});
+await wait();
+assert.equal(await page.locator('[data-san-action]').count(),0);
+assert.equal((await bounds('[data-san-glass]')).height,46);
+assert(await page.evaluate(()=>window.picker.lastChild.scrollWidth>window.picker.lastChild.clientWidth &&
+  window.picker.getBoundingClientRect().right<=document.querySelector('#utility').getBoundingClientRect().right+1));
+await page.locator('.greeting').click();await wait();
+await visible('.heat');
+assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+await shot('studio-home-dark',110,715);
+await page.locator('.greeting').click();
+await page.evaluate(()=>{
+  window.picker.lastChild.replaceWith('示例项目');
+  document.documentElement.classList.remove('dark');
+  const btn=document.querySelector('form button[type=submit]');
+  delete btn.dataset.composerVoiceStart;
+  btn.setAttribute('aria-label','发送');
+  window.original.innerHTML='first line<br>second line<br>third line';
+  window.dispatchEvent(new Event('resize'));
+});
+await wait();
+assert((await bounds('[data-san-glass]')).height>=74);
+assert(await action.getAttribute('data-san-shift')!==null);
+await page.evaluate(()=>{window.original.textContent='描述任务或提出问题';});
 await page.evaluate(()=>{document.querySelector('form').style.display='flex';});
 await page.setViewportSize({width:1050,height:840});
 await wait();

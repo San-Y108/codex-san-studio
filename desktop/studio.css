@@ -98,5 +98,58 @@ body[data-san-active] #app-shell-sidebar [data-app-action-sidebar-thread-active=
   --composer-rail-above:1!important;--composer-rail-below:0!important;--composer-rail-tuck:0px!important;
   margin-block:0!important;padding-block:0!important
 }
-[data-san-workspace] [data-composer-utility-rail] {border-radius:12px!important;min-width:0!important}
-[data-san-workspace] [data-composer-utility-bar-scroll-area] {min-width:0!important;max-width:100%!important}
+/* Leave the original scroll container, menu triggers and keyboard navigation intact. */
+[data-san-workspace] :is([data-composer-utility-rail],[data-composer-utility-bar-scroll-area]),
+[data-san-workspace] [data-composer-utility-rail] > :has([data-composer-utility-bar-scroll-area]) {
+  min-width:0!important;max-width:100%!important;margin:0!important;padding:0!important;
+  background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;
+  height:auto!important
+}
+[data-san-workspace] [data-composer-utility-bar-scroll-area],
+[data-san-workspace] [data-composer-utility-bar-scroll-area] > div:has([data-composer-navigation-target]) {
+  min-height:28px!important;min-width:0!important;gap:8px!important;padding:0!important
+}
+[data-san-workspace] {
+  --san-picker-bg:rgba(255,255,255,.82);--san-picker-border:rgba(22,22,22,.13);
+  --san-picker-hover:rgba(22,22,22,.055)
+}
+[data-san-night] [data-san-workspace] {
+  --san-picker-bg:rgba(46,46,46,.82);--san-picker-border:rgba(255,255,255,.15);
+  --san-picker-hover:rgba(255,255,255,.1)
+}
+[data-san-workspace] :is([data-composer-navigation-target=run-location],[data-composer-navigation-target=workspace-project]) {
+  box-sizing:border-box!important;display:inline-flex;align-items:center;gap:6px!important;
+  height:28px!important;min-height:28px!important;min-width:0;max-width:100%;padding:0 10px!important;
+  font-size:12.5px!important;font-weight:400!important;line-height:18px!important;
+  background:var(--san-picker-bg)!important;border:1px solid var(--san-picker-border)!important;border-radius:8px!important
+}
+[data-san-workspace] [data-composer-navigation-target=run-location] {flex-shrink:0}
+[data-san-workspace] [data-composer-navigation-target=workspace-project] {
+  flex:0 1 auto;min-width:0!important;overflow:hidden;white-space:nowrap
+}
+[data-san-workspace] [data-composer-navigation-target=workspace-project] > span:not(:has(svg)) {
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+}
+[data-san-workspace] :is([data-composer-navigation-target=run-location],[data-composer-navigation-target=workspace-project]) svg {
+  width:14px;height:14px;flex:none
+}
+[data-san-workspace] :is([data-composer-navigation-target=run-location],[data-composer-navigation-target=workspace-project]):is(:hover,[aria-expanded=true]) {
+  background:var(--san-picker-hover)!important
+}
+[data-san-workspace] button:focus-visible {outline:2px solid var(--san-accent);outline-offset:-2px}
+
+/* Only the home page's simple editor uses the compact Antigravity geometry. */
+[data-san-composer][data-composer-placement=home] [data-san-split] [data-san-glass] {
+  --composer-editor-padding:0px!important;--composer-editor-min-height:36px!important;
+  box-sizing:border-box;min-height:46px;padding:4px 38px 4px 8px!important;margin-bottom:6px!important
+}
+[data-san-composer][data-composer-placement=home] [data-san-split] .ProseMirror[contenteditable=true] {
+  box-sizing:border-box;min-height:36px!important;padding:7px 6px!important;
+  font-size:14px!important;line-height:22px!important
+}
+[data-san-composer][data-composer-placement=home] [data-san-split] [data-composer-footer-responsive] {min-height:28px}
+[data-san-composer][data-composer-placement=home] [data-san-split] button[data-san-action] {
+  width:26px!important;height:26px!important;min-width:26px;min-height:26px;
+  padding:0!important;border-radius:6px!important
+}
+[data-san-composer][data-composer-placement=home] [data-san-split] button[data-san-action=send]::after {width:15px;height:15px}

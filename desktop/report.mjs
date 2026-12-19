@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { localDay, scan } from './history.mjs';
+import { localDay, scan, uuid } from './history.mjs';
 import { activityReport, dailyActivity } from './periods.mjs';
 
 const modelLabel = model => typeof model === 'string' && /^[\w.-]{1,100}$/.test(model) ? model : '未知模型';
@@ -8,16 +8,41 @@ const modelLabel = model => typeof model === 'string' && /^[\w.-]{1,100}$/.test(
 // Input counts already include cached tokens. Legacy deltas lack call identities.
 function studioMetrics(now) {
   const threads = new Map();
-  const sessionsByDay = new Map();
+  const activityByDay = new Map();
+  function summarize(days, length, subagents) {
+    // Local calendar boundaries match dailyActivity even across DST changes.
+    const start = length ? +new Date(now.getFullYear(), now.getMonth(), now.getDate() - length + 1) : -Infinity;
+    const sessions = new Set(), hours = Array(24).fill(0), models = new Map();
+    for (const day of days) {
+      if (day.start < start) continue;
+      const local = activityByDay.get(day.start);
+      for (const id of local.sessions) if (!subagents.has(id)) sessions.add(id);
+      for (let h = 0; h < 24; h++) hours[h] += local.hours[h];
+      for (const [name, stats] of day.modelStats) {
+        if (modelLabel(name) === '未知模型' || uuid.test(name)) continue;
+        if (!models.has(name)) models.set(name, { name, tokens:0, calls:0 });
+        const model = models.get(name);
+        model.tokens += stats.tokens;
+        model.calls += stats.responses;
+      }
+    }
+    const peak = Math.max(...hours);
+    const favorite = [...models.values()].sort((a,b) =>
+      b.tokens - a.tokens || b.calls - a.calls || a.name.localeCompare(b.name))[0];
+    return { sessions:sessions.size, peakHour:peak ? hours.indexOf(peak) : null, model:favorite?.name ?? null };
+  }
   function thread(id) {
     if (!threads.has(id)) threads.set(id, { total:0, input:0, cached:0, output:0, calls:0, history:[] });
     return threads.get(id);
   }
   return {
     add({ time, u, model, legacy }, id) {
-      const day = new Date(time).setHours(0,0,0,0);
-      if (!sessionsByDay.has(day)) sessionsByDay.set(day, new Set());
-      sessionsByDay.get(day).add(id);
+      const stamp = new Date(time), hour = stamp.getHours();
+      const day = stamp.setHours(0,0,0,0);
+      if (!activityByDay.has(day)) activityByDay.set(day, { sessions:new Set(), hours:Array(24).fill(0) });
+      const local = activityByDay.get(day);
+      local.sessions.add(id);
+      if (!legacy) local.hours[hour]++;
       const item = thread(id);
       item.total += u.total_tokens;
       item.input += u.input_tokens;
@@ -34,7 +59,9 @@ function studioMetrics(now) {
       if (history.length > 12) history.pop();
     },
     serialize(sessions, days) {
-      for (const { id, studio, archive } of sessions) {
+      const subagents = new Set();
+      for (const { id, studio, archive, parentThreadId } of sessions) {
+        if (parentThreadId) subagents.add(id);
         const item = thread(id);
         Object.assign(item, studio, { model:modelLabel(studio.model || item.history[0]?.model), subs:0 });
         if (archive) item.startedAt = item.turnTools = 0;
@@ -50,13 +77,14 @@ function studioMetrics(now) {
       }
       return {
         threads:Object.fromEntries(threads),
+        ranges:Object.fromEntries([0,7,30].map(length => [length, summarize(days, length, subagents)])),
         days:days.map(({start, totals, modelStats}) => {
           const models = new Map();
           for (const [name, value] of modelStats) {
             const model = modelLabel(name);
             models.set(model, (models.get(model) ?? 0) + value.tokens);
           }
-          return { date:localDay(new Date(start)), sessions:sessionsByDay.get(start).size,
+          return { date:localDay(new Date(start)), sessions:activityByDay.get(start).sessions.size,
             calls:totals.responses, total:totals.tokens, models:Object.fromEntries(models) };
         }).sort((a,b) => a.date.localeCompare(b.date))
       };

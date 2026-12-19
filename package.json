@@ -1,6 +1,6 @@
 {
   "name": "codex-san-studio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A local companion for Codex Desktop with an interactive composer, context meter and live activity.",
   "type": "module",
   "private": true,

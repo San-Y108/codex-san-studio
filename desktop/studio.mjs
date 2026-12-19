@@ -149,7 +149,7 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
     const petHeight=reservePets ? Math.ceil(60*(innerHeight<580?.73:1)) : 0;
     px(bar,'--san-rail-end',reservePets&&!stack ? 296 : 0);
     const h=bar.offsetHeight || 44;
-    const gap=stack ? petHeight+7 : 4;
+    const gap=stack ? petHeight+8 : 8;
     px(deck,'--san-rail-space',Math.max(petHeight,h+gap+6));
     // The home layout can wrap the Studio header inside the native column.
     // Use the bottom of our header, so collapsing the chart and toggling
@@ -176,12 +176,12 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
   }
   // A multiline native editor has an independent footer. Keep the one real submit
   // control in its React tree and relocate it only when the new hit target is clear.
-  function placeAction({action,glass,frame,split},blocked){
+  function placeAction({action,glass,frame,split,home},blocked){
     if(!action)return;
     if(!split||blocked||!action.matches(':enabled')||!frame.contains(action))return unshift(action);
     const rect=glass.getBoundingClientRect(),from=action.getBoundingClientRect();
     if(rect.width<350 || from.width>44 || from.height>44 || rect.height<from.height+4 || !from.width)return unshift(action);
-    const x=rect.right-23,y=rect.bottom-26;
+    const x=rect.right-(home?21:23),y=rect.bottom-(home?23:26);
     const covers=document.elementFromPoint(x,y);
     if(!covers||(!action.contains(covers)&&!glass.contains(covers))||
        (!action.contains(covers)&&covers.closest('button,a,[role=button]')))return unshift(action);
@@ -208,13 +208,13 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
     const action=prefs.glass?(stop || first(root,sendSel)||first(root,'button:not([data-composer-voice-start],[data-dictation-button],[aria-haspopup]):has(> svg.icon-primary-action):not([aria-label*="voice" i],[aria-label*="语音"])')):null;
     const input=editor.closest('[class*="MultilineInput-"],[data-composer-input-layout=multiline],[data-composer-input]');
     const multi=input?.closest('[class*="MultilineInput-"]')||input;
-    const split=Boolean(prefs.glass && action && multi && multi!==editor && multi!==frame && frame.contains(multi) &&
-      !multi.contains(action) && !multi.isContentEditable && !multi.closest('[data-composer-layout=single-line]') &&
+    const split=Boolean(prefs.glass && (action || home) && multi && multi!==editor && multi!==frame && frame.contains(multi) &&
+      (!action || !multi.contains(action)) && !multi.isContentEditable && !multi.closest('[data-composer-layout=single-line]') &&
       !frame.querySelector('[data-visible-attachments],[data-composer-expanded=true]') &&
       frame.querySelector('[data-composer-trailing-controls],[class*="ComposerLayoutFooter-"],[data-composer-footer-responsive]'));
     const glass=prefs.glass?(split?multi:frame):null;
     const dark=document.documentElement.classList.contains('dark') || document.documentElement.dataset.theme==='dark' || getComputedStyle(frame).colorScheme==='dark';
-    if(selected?.root!==root||selected.frame!==frame||selected.glass!==glass||selected.action!==action||selected.id!==id){
+    if(selected?.root!==root||selected.frame!==frame||selected.glass!==glass||selected.action!==action||selected.home!==home||selected.id!==id){
       const changed=selected?.id!==id;
       if(changed){
         if(selected?.id && id)info.close();
@@ -273,7 +273,7 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
     setHidden(welcome,!showHome);
     if(showHome){
       homePanel??=makeHome(welcome);
-      homePanel.update({studio:activeReport.studio,compact:innerHeight<795 || width<530});
+      homePanel.update({studio:activeReport.studio,compact:innerHeight<680 || width<490});
     }
     const showPets=prefs.pets && !blocked && innerHeight>390;
     setHidden(pets,!showPets);

@@ -35,7 +35,7 @@ If Studio detects a Codex Powertools startup entry or a window already running P
 
 ![Context and tool panels rendered with synthetic data](docs/assets/details.png)
 
-The new-chat view summarizes local activity. All screenshots here use synthetic data.
+The new-chat view summarizes all local usage or the last 30 or 7 days. Session counts exclude known subagents and count each chat once. The busiest hour uses local request times. The top model is ranked by token usage. All screenshots here use synthetic data.
 
 ![New-chat view with sample usage history](docs/assets/home.png)
 
