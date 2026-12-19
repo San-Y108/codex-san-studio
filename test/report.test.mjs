@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { buildReport } from '../desktop/report.mjs';
+import { customPeriod } from '../desktop/custom-period.mjs';
+
+test('request rows, model-specific cache drops and independent quota windows', async t => {
+  const home = await mkdtemp(path.join(tmpdir(), 'codex-report-'));
+  t.after(() => rm(home, { recursive:true, force:true }));
+  await mkdir(path.join(home, 'sessions'));
+  const id = '00000000-0000-4000-8000-000000000001';
+  const now = new Date('2026-12-01T02:30Z');
+  const row = (type, payload, offset = 0) => JSON.stringify({ type, payload, timestamp: new Date(+now + offset) });
+  const usage = (rid, cached, offset) => row('token_usage_record', { thread_id:id, response_id:rid, model:'codex',
+    usage:{ total_tokens:10500, input_tokens:10000, cached_input_tokens:cached, output_tokens:500 } }, offset);
+  const limit = (limit_id, used_percent, offset) => row('event_msg', { type:'token_count',
+    rate_limits:{ limit_id, primary:{ used_percent, window_minutes:300 } } }, offset);
+  await writeFile(path.join(home, 'sessions', 'rollout-' + id + '.jsonl'), [
+    row('session_meta', { id, cwd:'/private/project' }), usage('first', 9000, -120000),
+    usage('second', 100, -60000), usage('second', 100, 0), usage('future', 0, 1000),
+    limit('codex', 50, -1000), limit('codex', 80, -5000), limit('extra', 0, 0)
+  ].join('\n'));
+  const r = await buildReport({ home, now });
+  assert.deepEqual(r.requests.map(row => [row.id, !!row.cacheDrop]), [['second',true],['first',false]]);
+  assert.equal(r.periods.today.totals.responses, 2);
+  assert.equal(r.threads[id].project, 'project');
+  assert.deepEqual(r.limits.map(s => [s.limitId, s.primary.used]), [['extra',0],['codex',50]]);
+});
+
+test('combined desktop reports include separate Codex homes without recounting copies', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'codex-report-'));
+  t.after(() => rm(root, { recursive:true, force:true }));
+  const now = new Date('2026-12-01T02:30Z');
+  const online = path.join(root, 'online');
+  const offline = path.join(root, 'offline');
+  const row = (type, payload) => JSON.stringify({ type, payload, timestamp:now });
+  async function session(home, suffix, response, tokens, folder = 'sessions') {
+    const id = '00000000-0000-4000-8000-' + suffix.padStart(12, '0');
+    await mkdir(path.join(home, folder), { recursive:true });
+    await writeFile(path.join(home, folder, 'rollout-' + id + '.jsonl'), [
+      row('session_meta', { id, cwd:home }),
+      row('token_usage_record', { thread_id:id, response_id:response, usage:{ total_tokens:tokens } })
+    ].join('\n'));
+  }
+  await Promise.all([
+    session(online, '1', 'online', 25),
+    session(offline, '1', 'online', 25, 'archived_sessions'),
+    session(offline, '2', 'offline', 10)
+  ]);
+  const report = await buildReport({ homes:[online, offline, online], now });
+  assert.equal(report.periods.today.totals.tokens, 35);
+  assert.deepEqual(report.requests.map(row => row.id), ['online', 'offline']);
+  assert.equal((await buildReport({ home:offline, now })).threads[report.requests[0].thread].project, 'offline');
+});
+
+test('custom dates include both local days and can reach beyond recent request history', async t => {
+  const home = await mkdtemp(path.join(tmpdir(), 'codex-report-'));
+  t.after(() => rm(home, { recursive:true, force:true }));
+  await mkdir(path.join(home, 'archived_sessions'));
+  const id = '00000000-0000-4000-8000-000000000001';
+  const row = (type, payload, timestamp) => JSON.stringify({ type, payload, timestamp });
+  const dates = [
+    new Date(2026, 0, 9, 23, 59, 59),
+    new Date(2026, 0, 10),
+    new Date(2026, 0, 11, 23, 59, 59),
+    new Date(2026, 0, 12)
+  ];
+  await writeFile(path.join(home, 'archived_sessions', 'rollout-' + id + '.jsonl'), [
+    row('session_meta', { id, cwd:'/demo/project' }, dates[0]),
+    ...dates.map((time, i) => row('token_usage_record', {
+      thread_id:id, response_id:String(i), model:'sample', usage:{ total_tokens:10 }
+    }, time)),
+    row('token_usage_record', {
+      thread_id:id, response_id:'mixed', model:'other', usage:{ total_tokens:7 }
+    }, dates[2])
+  ].join('\n'));
+  const report = await buildReport({ home, now:new Date(2026, 3, 1) });
+  const selected = customPeriod(report.days, '2026-01-10', '2026-01-11');
+  assert.equal(report.requests.length, 0);
+  assert.deepEqual(report.activityEvents, [
+    [+dates[0],10], [+dates[1],10], [+dates[2],10], [+dates[2],7], [+dates[3],10]
+  ]);
+  assert.deepEqual(selected.cells.map(cell => cell.tokens), [10, 17]);
+  assert.equal(selected.totals.responses, 3);
+  assert.deepEqual(selected.models, [['sample', 20], ['other', 7]]);
+  assert.deepEqual(selected.projects, [['project', { ...selected.totals, modelTokens:selected.models }]]);
+  const year = customPeriod(report.days, '2025-04-01', '2026-03-31');
+  assert.ok(year.cells.length <= 84);
+  assert.equal(year.totals.tokens, 47);
+});

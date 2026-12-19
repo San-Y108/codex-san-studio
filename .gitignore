@@ -1,0 +1,16 @@
+.DS_Store
+node_modules/
+*.bundle
+dist/
+.env
+.env.*
+*.log
+*.sqlite*
+*.jsonl*
+*.local.*
+*.pem
+*.key
+*.zip
+runtime/
+__pycache__/
+*.pyc

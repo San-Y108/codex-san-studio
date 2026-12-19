@@ -1,0 +1,150 @@
+// Offline component integration test. No real client, conversations or account data.
+import { chromium } from 'playwright';
+import { createSidebarMounter } from '../desktop/mount-sidebar.mjs';
+import { buildReport } from '../desktop/report.mjs';
+import { strict as assert } from 'node:assert';
+import { tmpdir } from 'node:os';
+import { mkdtemp, rmdir } from 'node:fs/promises';
+import { join } from 'node:path';
+const showcase=process.argv.includes('--showcase') ? await import('./showcase.mjs') : null;
+const dir=await mkdtemp(join(tmpdir(),'studio-fixture-'));
+const browser=await chromium.launch({channel:'chrome',headless:true});
+try {
+const page=await browser.newPage({viewport:{width:1050,height:840},deviceScaleFactor:showcase?2:1.5,locale:'zh-CN',timezoneId:'UTC',offline:true});
+page.setDefaultTimeout(3600);
+const errors=[];
+page.on('pageerror',e=>{console.log(e.message,e.stack?.slice(0,600));errors.push(e.message)});
+page.on('console',ev=>{if(ev.type()==='warning'){errors.push(ev.text());console.log(ev.text())}});
+const id='12345678-1234-1234-1234-123456789012';
+const report=await buildReport({home:dir});
+const now=showcase?.sampleTime ?? Date.now();
+const localDay=ms=>new Date(ms).toISOString().slice(0,10);
+report.studio={threads:{[id]:{context:{used:33220,window:258000,at:now},total:1567730,input:1330000,cached:1160000,output:237730,turns:7,calls:19,tools:12,turnTools:3,startedAt:now-54000,at:now,history:[{at:now,total:53240,input:52000,cached:46000,output:1240,model:'Codex'}],lastTool:'exec_command',model:'Codex'}},
+days:Array.from({length:130},(_,i)=>({date:localDay(now-(129-i)*86400000),calls:(i*17)%47,total:((i*i*27881)%83)*10003,models:{Codex:9000}}))};
+await showcase?.prepare(page,report,id);
+await page.setContent('<!doctype html><html lang="zh-CN"><head><style>'+
+  '*{box-sizing:border-box}body{margin:0;font:14px -apple-system,sans-serif;color:#282523;background:#fffeff}.dark{color-scheme:dark}.dark body{background:#191919;color:#eee}#app-shell-sidebar{position:absolute;left:0;top:0;width:100px;display:flex;flex-direction:column;opacity:0;pointer-events:none}main{width:100%;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:end;padding:18px 20px 29px}form{display:flex;flex-direction:column;width:100%;max-width:820px}button{font:inherit;background:transparent;border:none;color:inherit;cursor:pointer}button[type=submit]{width:30px;height:30px;background:black;display:grid;place-items:center;border-radius:100%}.ComposerLayoutRoot-test,.ComposerSurface-test{display:flex;flex-direction:column;position:relative}.ComposerSurface-test{background:#ddd;border:1px solid #bbb;border-radius:30px}.MultilineInput-test{padding:10px}.ProseMirror{padding:11px 7px;outline:none;font-size:15px;color:#92898a}.ComposerLayoutFooter-test{display:flex;align-items:center;justify-content:space-between;color:inherit;padding:0 2px;font-size:13px}.ComposerLayoutFooter-test>div{display:flex;align-items:center;gap:12px}.sample{font-size:11px;opacity:.55;position:fixed;top:16px;left:22px}.compact .ComposerLayoutFooter-test{gap:5px}.compact .extra{display:none}'+
+  '</style></head><body><div data-app-shell-workspace><aside id="app-shell-sidebar"><button data-sidebar-destination="builtin:sites">Sites</button><div style="height:20px" data-app-action-sidebar-thread-active="true" data-app-action-sidebar-thread-row data-app-action-sidebar-thread-id="'+id+'"></div><button aria-description="5h 68% weekly 42%" aria-haspopup="menu"><span><svg><g><path stroke="var(--color-usage-meter-track)"></path></g><g></g></svg></span></button></aside><main data-app-shell-active-page><span class="sample">组件测试 · 示例数据</span>'+
+  '<form data-codex-composer-root data-composer-placement="thread"><div data-composer-surface-variant="default" class="ComposerLayoutRoot-test"><div class="ComposerSurface-test" data-composer-layout="multiline"><div class="MultilineInput-test"><div data-composer-input-layout="multiline"><div data-codex-composer data-composer-markdown class="ProseMirror" contenteditable="true">描述任务或提出问题</div></div></div>'+
+  '<div class="ComposerLayoutFooter-test" data-composer-footer-responsive><div data-composer-leading-controls><button type=button aria-label="附件">＋</button><span>本机 ⌄</span><span class="extra">默认权限 ⌄</span></div><div data-composer-trailing-controls><span>Codex ⌄</span><span data-composer-navigation-target="reasoning">高 ⌄</span><button type="submit" aria-label="发送"><svg width="15" height="15"></svg></button></div></div></div></div></form></main></div></body></html>');
+await page.evaluate(()=>{const f=document.querySelector('form');window.submits=0;f.addEventListener('submit',e=>{e.preventDefault();window.submits++});window.original=document.querySelector('[contenteditable]')});
+const gate=Promise.withResolvers();
+const mount=await createSidebarMounter({watch:true,offline:true,
+  home:dir,localHomes:async()=>[dir],readCodexLocale:async()=>'zh-CN',buildReport:async()=>{await gate.promise;return report;},
+  runOnPages:async(port,fn,payload,helpers)=>{
+    const args=[JSON.stringify(payload),...helpers.map(f=>f.toString())];
+    return [await page.evaluate('('+fn.toString()+')('+args.join(',')+')')];
+  }
+});
+mount.warmup();
+const early=await mount('offline');
+assert(early[0].mounted && early[0].studioPending && early[0].studio==='ready');
+gate.resolve();await page.waitForTimeout(100);
+const results=await mount('offline');
+assert(!results[0].studioPending);
+console.log('mount fixture',results[0]?.mounted);assert.equal(results[0]?.studio,'ready');
+const wait=async()=>{await page.waitForTimeout(230)};
+const visible=async sel=>assert(await page.locator(sel).first().isVisible(),sel);
+const shot=async(name,y=0,height=840)=>{
+  if(process.env.STUDIO_SHOTS)await page.screenshot({path:join(process.env.STUDIO_SHOTS,name+'.png'),clip:{x:0,y,width:page.viewportSize().width,height},animations:'disabled'});
+};
+await wait();
+await visible('[data-san-top] .ag-cs-crab');
+assert.equal(await page.locator('.ag-cs-companion').count(),4);
+await visible('[data-san-bottom] .bar');
+assert.match(await page.locator('.bar').innerText(),/68%/);
+assert.match(await page.locator('.bar').innerText(),/87%/);
+await page.locator('[data-page=context]').first().click();
+await wait();await visible('.panel');
+assert(await page.evaluate(()=>document.querySelector('#san-studio-telemetry').getBoundingClientRect().bottom < document.querySelector('[data-san-glass]').getBoundingClientRect().top));
+assert.match(await page.locator('.panel').innerText(),/224,780/);
+await shot('studio-context',135,705);
+const context=await showcase?.panel(page);
+await page.locator('.tabbar [data-page=tools]').click();
+assert.match(await page.locator('.panel').innerText(),/12/);
+if(showcase)await showcase.details(page,context,await showcase.panel(page));
+await page.locator('.tabbar [data-page=quota]').click();
+assert.match(await page.locator('.panel').innerText(),/42%/);
+await page.keyboard.press('Escape');
+assert(!await page.locator('.panel').count());
+const action=page.locator('form button[type=submit]');
+assert(await action.getAttribute('data-san-shift')!==null);
+await action.click();
+assert.equal(await page.evaluate(()=>window.submits),1);
+await page.evaluate(()=>{const a=document.querySelector('form button[type=submit]');a.setAttribute('aria-label','停止');a.dataset.testid='stop-button';});
+await wait();await visible('#codex-studio-progress');
+await shot('studio-active');
+await showcase?.hero(page);
+await page.locator('#codex-studio-progress #fold').click();
+await page.locator('#codex-studio-progress #close').click();
+await wait();assert(!await page.locator('#codex-studio-progress').isVisible());
+await page.evaluate(()=>{const l=document.createElement('div');l.setAttribute('role','listbox');l.style.height='40px';l.id='choices';document.body.append(l)});
+await wait();assert(!await page.locator('[data-san-top]').isVisible());
+await page.evaluate(()=>{document.querySelector('#choices').remove();const a=document.querySelector('form button[type=submit]');delete a.dataset.testid;a.setAttribute('aria-label','发送');document.querySelector('form').dataset.composerPlacement='home'});
+// Codex renders this rail outside the normal flow. The original buttons must
+// stay clickable, including when the chart is folded or the editor is narrow.
+await page.evaluate(()=>{
+  const native=document.createElement('div');
+  native.id='utility';
+  native.dataset.responsiveHomeUtilityBar='';
+  native.style.cssText='position:absolute;inset: auto 0 100%';
+  native.innerHTML='<div data-composer-rail><div data-composer-utility-rail data-composer-rail-item style="margin-inline:6px;padding:7px 8px;background:#ad9c8118"><div data-composer-utility-bar-scroll-area role="group" style="display:flex;align-items:center;gap:7px;height:26px;font-size:13px;white-space:nowrap;overflow:auto"><button type="button" data-composer-navigation-target="run-location"><svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:middle" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M1 17h22v2H1z"/></svg> 此计算机</button><button type="button" data-composer-navigation-target="workspace-project"><svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:middle" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 18V6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2ZM2 10h20"/></svg> 示例项目</button></div></div></div>';
+  document.querySelector('.ComposerLayoutRoot-test').prepend(native);
+  window.picker=native.querySelector('[data-composer-navigation-target=workspace-project]');
+  window.picks=0;
+  window.picker.onclick=()=>window.picks++;
+  window.dispatchEvent(new Event('resize'));
+});
+const checkRail=async narrow=>{
+  await wait();
+  const box=async selector=>page.locator(selector).first().boundingBox();
+  const [heading,rail,surface,actors]=await Promise.all(['.greeting','#utility[data-san-workspace]','.ComposerSurface-test','.pets'].map(box));
+  assert(rail && rail.y>=heading.y+heading.height,'rail is below home heading');
+  assert(rail.y+rail.height<=surface.y+1,'rail does not cover the native surface');
+  if(narrow)assert(rail.y+rail.height<=actors.y+16,'stacked pickers above pets');
+  else assert(rail.x+rail.width<=actors.x && surface.y-rail.y-rail.height<10,'desktop picker shares row with pets');
+  await page.locator('[data-composer-navigation-target=workspace-project]').click({timeout:2200});
+  assert(await page.evaluate(()=>window.picker===document.querySelector('[data-composer-navigation-target=workspace-project]')));
+};
+await checkRail(false);
+await wait();await visible('.greeting');await visible('.heat');await shot('studio-home',375,465);
+await showcase?.home(page);
+await page.locator('.greeting').click();assert(!await page.locator('.heat').isVisible());
+await checkRail(false);
+// Some builds lay out the Studio siblings inside a relative flex column.
+await page.evaluate(()=>{
+  document.querySelector('form').style.display='grid';
+  document.querySelector('#utility').style.inset='100% 0 auto';
+  window.dispatchEvent(new Event('resize'));
+});
+await checkRail(false);
+await page.setViewportSize({width:430,height:825});
+await checkRail(true);
+await shot('studio-rail-narrow',410,415);
+await page.evaluate(()=>{document.querySelector('form').style.display='flex';});
+await page.setViewportSize({width:1050,height:840});
+await wait();
+await page.locator('.greeting').click();await page.locator('.toolbar button').nth(1).click();await visible('.home-models');
+await page.evaluate(()=>{document.querySelector('form').dataset.composerPlacement='thread';document.documentElement.classList.add('dark','compact');});
+await page.setViewportSize({width:398,height:710});await wait();
+assert.equal(await page.locator('[data-san-workspace]').count(),0);
+assert.equal(await page.evaluate(()=>window.picks),4);
+await page.locator('#utility').evaluate(el=>el.remove());
+await shot('studio-narrow',480,230);
+assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+await page.locator('.bar [data-page=prefs]').click();
+await page.locator('[data-setting=pets]').click();await wait();
+assert(!await page.locator('[data-san-top]').isVisible());
+await page.locator('[data-setting=pets]').click();await wait();await visible('[data-san-top]');
+await page.keyboard.press('Escape');
+await page.evaluate(()=>{document.querySelector('form').setAttribute('data-chatgpt-composer','');document.querySelector('form').classList.add('other')});
+await wait();assert.equal(await page.locator('[data-san-top]').count(),0);
+await page.evaluate(()=>{document.querySelector('form').removeAttribute('data-chatgpt-composer');document.querySelector('form').classList.remove('other')});
+await wait();await visible('[data-san-top]');
+await page.evaluate(()=>{const c=document.querySelector('form'); c.querySelector('.ComposerSurface-test').dataset.composerLayout='single-line'; c.classList.add('single')});
+await wait();assert(await action.getAttribute('data-san-shift')===null);
+await page.evaluate(()=>{const api=window[Symbol.for('codex-san-studio.sidebar')]; if(api.studioStatus()!=='ready')throw Error('Studio readiness');api.dispose()});
+assert(await page.evaluate(()=>window.original===document.querySelector('[contenteditable]') && !document.querySelector('[data-san-glass],[data-san-composer],[data-san-top],[data-san-bottom],[data-san-shift],#san-studio-telemetry,#codex-studio-progress') && window.submits===1));
+assert.deepEqual(errors,[]);
+console.log('PASS: offline injection, original editor and send hit target, avatar count, overlays, quotas, menu avoidance, home, responsive, toggles, exclusion and cleanup');
+}finally{await browser.close();await rmdir(dir);}

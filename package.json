@@ -1,0 +1,17 @@
+{
+  "name": "codex-san-studio",
+  "version": "1.0.0",
+  "description": "A local companion for Codex Desktop with an interactive composer, context meter and live activity.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=22.15.0" },
+  "scripts": {
+    "start": "node desktop/agent.mjs start",
+    "setup": "node desktop/agent.mjs install",
+    "status": "node desktop/agent.mjs status",
+    "uninstall": "node desktop/agent.mjs uninstall",
+    "test": "node --test",
+    "test:ui": "node scripts/studio-smoke.mjs"
+  }
+}
