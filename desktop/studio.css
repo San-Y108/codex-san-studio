@@ -164,7 +164,7 @@ body[data-san-active] #app-shell-sidebar [data-app-action-sidebar-thread-active=
 /* Only the home page's simple editor uses the compact Antigravity geometry. */
 [data-san-composer][data-composer-placement=home] [data-san-split] [data-san-glass] {
   --composer-editor-padding:0px!important;--composer-editor-min-height:36px!important;
-  box-sizing:border-box;min-height:46px;padding:4px 38px 4px 8px!important;margin-bottom:6px!important
+  box-sizing:border-box;min-height:54px;padding:7px 40px 7px 10px!important;margin-bottom:6px!important
 }
 [data-san-composer][data-composer-placement=home] [data-san-split] [data-san-glass] > [data-composer-input-layout=multiline] {
   padding-block:0!important

@@ -25,28 +25,36 @@ export function installLiveQuota(enabled = true) {
     return { at, limitId, primary, secondary, live: true };
   }
 
-  function extractFromQueries(queries) {
-    if (!Array.isArray(queries) || !queries.length) return [];
-    let activeAccountId = null;
-    let activeUserId = null;
+  function activeAccount(queries) {
+    let account = null;
     for (const q of queries) {
       const key = q?.queryKey;
-      if (Array.isArray(key) && key[0] === 'vscode' && key[1] === 'account-info'
-        && q.state?.status === 'success' && q.state?.data && typeof q.state.data === 'object') {
-        const {accountId,userId} = q.state.data;
-        if (!accountId || !userId || (activeAccountId && (accountId !== activeAccountId || userId !== activeUserId))) return [];
-        activeAccountId = accountId;
-        activeUserId = userId;
-      } else if (key?.[0] === 'vscode' && key[1] === 'account-info') return [];
+      if (!Array.isArray(key) || key[0] !== 'vscode' || key[1] !== 'account-info') continue;
+      const data = q.state?.data;
+      if (q.state?.status !== 'success' || !data?.accountId || !data.userId ||
+          (account && (data.accountId !== account.accountId || data.userId !== account.userId))) return null;
+      account = data;
     }
+    return account;
+  }
 
+  function matchesAccount(key, data, account) {
+    // Explicit identities take precedence over any stale IDs in the query key.
+    return (data.account_id != null ? data.account_id === account.accountId : key.includes(account.accountId))
+      && (data.user_id != null ? data.user_id === account.userId : key.includes(account.userId));
+  }
+
+  function extractFromQueries(queries) {
+    if (!Array.isArray(queries) || !queries.length) return [];
+    const account = activeAccount(queries);
+    if (!account) return [];
     let best = null;
     for (const q of queries) {
       const key = q?.queryKey;
       if (!Array.isArray(key) || key[0] !== 'rate-limit-status' || key[1] === 'image-generation') continue;
       if (q.state?.status !== 'success') continue;
       const data = q.state?.data;
-      if (!data || typeof data !== 'object') continue;
+      if (!data || typeof data !== 'object' || !matchesAccount(key, data, account)) continue;
       const updatedMs = q.state?.dataUpdatedAt;
       if (!Number.isFinite(updatedMs) || updatedMs <= 0) continue;
 
@@ -65,13 +73,9 @@ export function installLiveQuota(enabled = true) {
           if (extra?.limitId) addSample(extra);
         }
       }
-      if (!byId.size) continue;
-
-      // Never substitute a different cached account when the current one has no sample.
-      if (!activeAccountId || !activeUserId ||
-          (data.account_id != null ? data.account_id !== activeAccountId : !key.includes(activeAccountId)) ||
-          (data.user_id != null ? data.user_id !== activeUserId : !key.includes(activeUserId))) continue;
-      if (!best || updatedMs > best.updatedMs) best = {updatedMs, samples:[...byId.values()]};
+      if (byId.size && (!best || updatedMs > best.updatedMs)) {
+        best = { updatedMs, samples: [...byId.values()] };
+      }
     }
     return best ? best.samples : [];
   }
@@ -147,7 +151,8 @@ export function installLiveQuota(enabled = true) {
       const queries = client.getQueryCache?.()?.getAll?.();
       next = extractFromQueries(queries);
     } catch {
-      return false;
+      // A disappearing cache can indicate a sign-out. Invalidate the old sample.
+      next = [];
     }
     const nextSig = JSON.stringify(next);
     if (nextSig === signature) return false;
@@ -192,19 +197,15 @@ export function installLiveQuota(enabled = true) {
     // Require both identities and never fill missing windows from another sample.
     currentWindows(now = Date.now()) {
       const queries = client?.getQueryCache()?.getAll() ?? [];
-      const accounts = queries.filter(q => q?.queryKey?.[0] === 'vscode' && q.queryKey[1] === 'account-info');
-      const info = accounts.find(q => q.state?.status === 'success')?.state.data;
-      if (!info?.accountId || !info.userId || accounts.some(q =>
-        q.state?.status !== 'success' || q.state.data?.accountId !== info.accountId ||
-        q.state.data?.userId !== info.userId)) return null;
+      const info = activeAccount(queries);
+      if (!info) return null;
       let latest = null;
       for (const q of queries) {
         const key = q?.queryKey, data = q?.state?.data, at = q?.state?.dataUpdatedAt;
         if (!Array.isArray(key) || key[0] !== 'rate-limit-status' || key[1] === 'image-generation' ||
             q.state?.status !== 'success' || !data?.rate_limit || !Number.isFinite(at) || at <= 0 ||
             at <= (latest?.at ?? 0)) continue;
-        if ((data.account_id != null ? data.account_id !== info.accountId : !key.includes(info.accountId)) ||
-            (data.user_id != null ? data.user_id !== info.userId : !key.includes(info.userId))) continue;
+        if (!matchesAccount(key, data, info)) continue;
         if ((data.limit_id && data.limit_id !== 'codex') ||
             (data.metered_feature && data.metered_feature !== 'codex')) continue;
         const sample = toSample(data.rate_limit, '', 'codex');

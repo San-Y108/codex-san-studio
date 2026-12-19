@@ -1,5 +1,5 @@
 // Serialized on its own into the desktop renderer. Only consume the supplied turn metadata.
-export function mountStudioProgress() {
+export function mountStudioProgress({onClose} = {}) {
   const host = document.createElement('div');
   host.id = 'codex-studio-progress';
   host.setAttribute('data-cpt-studio-progress', '');
@@ -223,6 +223,7 @@ export function mountStudioProgress() {
     if (active) closed.set(current, last?.stats?.startedAt || 0);
     if (closed.size > 64) closed.delete(closed.keys().next().value);
     detach();
+    onClose?.();
   };
   function detach() {
     hide();
@@ -322,8 +323,8 @@ export function mountStudioProgress() {
     const actions = (stale ? [] : stats?.recentActions || []).filter(t=>t.turn===turn && (!active || !since || t.at>=since));
     const tools = actions.length ? [
       ...calls.filter(t=>t.status==='running'),
-      ...actions.map(t=>({...t,doneAt:t.at})),
-      ...calls.filter(t=>t.status!=='running' && !['exec','wait'].includes(t.name))
+      ...actions,
+      ...calls.filter(t=>t.status!=='running' && !/^(?:functions[.])?(?:exec|wait)$/.test(t.name))
     ].sort((a,b)=>b.at-a.at).slice(0,4) : calls;
     const plan = (stale ? [] : stats?.plan || []).filter(p => typeof p?.step === 'string' && p.step.trim());
     const done = plan.filter(p => ['done','completed','complete'].includes(p.status)).length;

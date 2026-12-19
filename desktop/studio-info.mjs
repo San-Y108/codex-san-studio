@@ -116,7 +116,10 @@ export function mountStudioInfo({ bottom, styles, openTools, preferences, change
   function position() {
     if (!overlay.isConnected) return;
     const a=(anchor?.isConnected ? anchor : bar).getBoundingClientRect();
-    const x=Math.max(10,Math.min(innerWidth-10-panel.offsetWidth,a.right-panel.offsetWidth));
+    // Keep left-side panels out of the workspace sidebar when there is room.
+    const frame=data.frame?.getBoundingClientRect();
+    const left=frame && frame.width>=panel.offsetWidth ? Math.max(10,frame.left) : 10;
+    const x=Math.min(innerWidth-10-panel.offsetWidth,Math.max(left,a.right-panel.offsetWidth));
     const edge=(data.top?.hidden?data.frame:data.top)?.getBoundingClientRect()?.top;
     const above=Math.min(a.top,edge>220?edge:a.top)-12, below=innerHeight-a.bottom-12;
     const belowAnchor=above<220 && below>above;
@@ -168,7 +171,7 @@ export function mountStudioInfo({ bottom, styles, openTools, preferences, change
     for(const node of tabs.children)node.setAttribute('aria-pressed',String(node.dataset.page===tab));
     const note=text=>content.append(make('p','',text));
     content.replaceChildren();
-    if(tab==='tools' && revealProgress) {
+    if(tab==='tools' && revealProgress && (!home || s)) {
       const actions=make('div','tools progress-action');
       actions.append(button('查看任务浮窗',()=>{close();revealProgress();},'progress-link'));
       if(data.manual)actions.append(make('small','','查看所选会话的记录'));
@@ -248,25 +251,25 @@ export function mountStudioInfo({ bottom, styles, openTools, preferences, change
       }));
       content.append(actions);
     } else if(tab==='tools') {
-      if(Number.isFinite(s.tools))content.append(line('会话工具调用',fmt(s.tools)));
+      const actions=s.recentActions||[];
+      if(Number.isFinite(s.tools))content.append(line('会话顶层调用',fmt(s.tools)));
       const hasTurn=!!s.startedAt || s.turnTools>0;
       if(hasTurn)content.append(line('当前轮工具调用',fmt(s.turnTools)));
       if(subs)content.append(line('活跃子智能体',fmt(subs)));
       const recent=s.recentTools?.slice(0,20)||[];
       if(!recent.length && s.lastTool)content.append(line('最近工具',s.lastTool));
-      if(!recent.length && !s.tools)note('这条会话尚无工具调用记录。');
-      if(recent.length){
-        const actions=s.recentActions||[];
-        if(actions.length){
-          const list=section('实际操作 · 按时间倒序','actual-tools');
-          const labels={exec_command:'执行命令',view_image:'查看图片',mcp:'MCP 工具',extension:'扩展调用',web_search:'搜索网页',apply_patch:'修改文件',file_change:'文件变更'};
-          for(const a of actions){
-            const state=({completed:'完成',failed:'失败',running:'进行中',aborted:'中断'})[a.status]||'已记录';
-            const row=detail(Object.hasOwn(labels,a.name)?labels[a.name]:a.name,state,
-              clock(a.at)+(a.turn?' · 第 '+fmt(a.turn)+' 轮':''),duration(a.durationMs));
-            row.dataset.status=a.status;list.append(row);
-          }
+      if(!recent.length && !actions.length && !s.tools && !s.lastTool)note('这条会话尚无工具调用记录。');
+      if(actions.length){
+        const list=section('实际操作 · 按时间倒序','actual-tools');
+        const labels={exec_command:'执行命令',view_image:'查看图片',mcp:'MCP 工具',extension:'扩展调用',web_search:'搜索网页',apply_patch:'修改文件',file_change:'文件变更'};
+        for(const a of actions){
+          const state=({completed:'完成',failed:'失败',running:'进行中',aborted:'中断'})[a.status]||'已记录';
+          const row=detail(Object.hasOwn(labels,a.name)?labels[a.name]:a.name,state,
+            clock(a.at)+(a.turn?' · 第 '+fmt(a.turn)+' 轮':''),duration(a.durationMs));
+          row.dataset.status=a.status;list.append(row);
         }
+      }
+      if(recent.length){
         const list=section('最近 '+recent.length+' 次顶层调用 · 一次可含多项操作','recent-tools');
         const statuses={running:'进行中',completed:'已返回',failed:'失败',aborted:'中断',unknown:'未记录状态'};
         for(const t of recent) {
@@ -342,6 +345,7 @@ export function mountStudioInfo({ bottom, styles, openTools, preferences, change
       const tools=item('tools','工具调用和耗时','narrow');
       tools.append(icon('activity'));
       if(s?.tools)tools.append(make('span','wide',fmt(s.tools)+' 次'));
+      else if(home)tools.append(make('span','medium','工具'));
       const group=make('div','key');bar.append(group);
       const context=item('context',ctx?'上下文预计剩余 '+percent(ctx.percent):'上下文管理','stat tiny',group);
       if(ctx) {

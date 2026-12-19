@@ -700,20 +700,21 @@ export function installSidebar(payload, installRecords, installAppearance, mount
     ? installLiveQuota(!payload.offline)
     : {
       samples: [],
-      merge: (quota, limits) => ({ quota, limits: limits || [] }),
       sync: () => false,
       subscribe: () => () => {},
       dispose() {}
     };
   const ring = installQuotaRing(i18n);
+  // Local history can span multiple logins. Only offline views may use its
+  // unscoped quota snapshots, even if they are newer than the active account.
+  const currentQuota = source => payload.offline ? source.quota :
+    liveQuota.samples.find(sample => sample.limitId === 'codex') ?? null;
   function syncRing() {
-    const live = liveQuota.samples.find(sample => sample.limitId === 'codex');
-    ring.sync(live ?? currentReport.quota);
+    ring.sync(currentQuota(currentReport));
   }
   const withLiveQuota = source => {
-    if (!source || !liveQuota.samples.length) return source;
-    const merged = liveQuota.merge(source.quota, source.limits, liveQuota.samples);
-    return { ...source, quota: merged.quota, limits: merged.limits };
+    if (!source || payload.offline) return source;
+    return { ...source, quota: currentQuota(source), limits: liveQuota.samples };
   };
   const mergedReport = () => withLiveQuota(report);
   $('.search').prepend(glyph('M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0'));

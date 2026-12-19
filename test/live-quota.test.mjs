@@ -161,6 +161,49 @@ test('installLiveQuota is self-contained, discovers QueryClient, extracts active
   });
 });
 
+test('account switches, conflicting cache entries and failed cache reads clear unverified limits', () => {
+  const account = (accountId, userId) => ({ queryKey: ['vscode', 'account-info'],
+    state: { status:'success', data:{ accountId, userId } } });
+  const status = (accountId, userId, used) => ({ queryKey: ['rate-limit-status', userId, accountId],
+    state: { status:'success', dataUpdatedAt:1234567890,
+      data:{ rate_limit: { primary_window:{ used_percent:used, window_minutes:300 } } } } });
+  const first = account('team', 'first'), second = account('team', 'second');
+  const a = status('team', 'first', 83), b = status('team', 'second', 11);
+  let entries = [first, a], fail = false;
+  const client = { getQueryCache: () => ({ getAll() {
+    if (fail) throw Error('Query client disconnected');
+    return entries;
+  } }) };
+  const root = { __reactFiber$fixture: { memoizedProps:{ client } } };
+  withGlobals({ document:{ getElementById:() => root } }, () => {
+    const live = installLiveQuota(true);
+    assert.equal(live.samples[0].primary.used, 83);
+    const changes = [];
+    live.subscribe(next => changes.push(next.map(s => s.primary.used)));
+    for (const invalid of [
+      [second, a], [second, first, a, b], [a, b],
+      [account('team', null), a], [account(null, 'first'), a],
+      [first, { queryKey:first.queryKey, state:{ status:'pending' } }, a]
+    ]) assert.deepEqual(live.extractFromQueries(invalid), []);
+    entries = [second, a];
+    live.sync(true);
+    assert.deepEqual(live.samples, []);
+    for (const identity of [{ account_id:'previous' }, { user_id:'first' }]) {
+      const wrong = structuredClone(b);
+      Object.assign(wrong.state.data, identity);
+      assert.deepEqual(live.extractFromQueries([second, wrong]), []);
+    }
+    entries.push(b);
+    live.sync(true);
+    assert.equal(live.samples[0].primary.used, 11);
+    fail = true;
+    live.sync(true);
+    assert.deepEqual(live.samples, []);
+    assert.deepEqual(changes, [[], [11], []]);
+    live.dispose();
+  });
+});
+
 test('merge prefers newer timestamp between live desktop quota and local log samples', () => {
   const live = installLiveQuota(false);
   const staleLog = {

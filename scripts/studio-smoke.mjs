@@ -82,6 +82,17 @@ await showcase?.hero(page);
 await page.locator('#codex-studio-progress #fold').click();
 await page.locator('#codex-studio-progress #close').click();
 await wait();assert(!await page.locator('#codex-studio-progress').isVisible());
+await page.locator('.bar [data-page=tools]').click();
+await page.locator('.progress-link').click();await wait();await visible('#codex-studio-progress');
+const toggleProgress=async()=>{
+  await page.locator('.bar [data-page=prefs]').click();
+  await page.locator('[data-setting=progress]').click();
+  await page.keyboard.press('Escape');await wait();
+};
+await toggleProgress();
+assert(!await page.locator('#codex-studio-progress').isVisible(),'manual preview respects a subsequent disable');
+await toggleProgress();await visible('#codex-studio-progress');
+await page.locator('#codex-studio-progress #close').click();await wait();
 await page.evaluate(()=>{const l=document.createElement('div');l.setAttribute('role','listbox');l.style.height='40px';l.id='choices';document.body.append(l)});
 await wait();assert(!await page.locator('[data-san-top]').isVisible());
 await page.evaluate(()=>{document.querySelector('#choices').remove();const a=document.querySelector('form button[type=submit]');delete a.dataset.testid;a.setAttribute('aria-label','发送');document.querySelector('form').dataset.composerPlacement='home'});
@@ -117,11 +128,16 @@ await page.mouse.move(5,5);
 const topY=Math.max(0,Math.floor((await bounds('[data-san-top]')).y)-20);
 await shot('studio-home',topY,840-topY);
 const panel=await bounds('.home-panel'), square=await bounds('.heat i');
-assert.equal(panel.width,480);
+const nativeFrame=await bounds('.ComposerSurface-test');
+assert(Math.abs(panel.width-nativeFrame.width)<2 && Math.abs(panel.x-nativeFrame.x)<2);
+const metricsBox=await bounds('.grid'), heatBox=await bounds('.heat');
+assert(metricsBox.x+metricsBox.width+12<=heatBox.x && panel.height<224);
+assert(Math.abs(metricsBox.y-heatBox.y)<1);
+assert.equal(await page.locator('.grid .cell').count(),6);
 assert.equal(await page.locator('.cell').count(),6);
 assert.equal(await page.locator('.heat i').count(),182);
 assert(Math.abs(square.width-square.height)<.1 && square.width>14);
-assert.equal((await bounds('[data-san-glass]')).height,46);
+assert.equal((await bounds('[data-san-glass]')).height,54);
 for(const key of ['workspace-project','run-location']){
   const chip=await bounds('[data-composer-navigation-target='+key+']');
   assert.equal(chip.height,28);
@@ -130,6 +146,7 @@ for(const key of ['workspace-project','run-location']){
 const choose=async (i,count,peak,sessions)=>{
   await page.locator('.toolbar button').nth(i).click();
   assert.equal(await page.locator('.heat i').count(),count);
+  assert(Math.abs((await bounds('.heat')).width-heatBox.width)<1);
   assert.equal(await page.locator('.cell b').first().textContent(),sessions);
   assert.equal(await page.locator('.cell b').nth(4).textContent(),peak);
   assert(Math.abs((await bounds('.home-panel')).height-panel.height)<1);
@@ -137,6 +154,15 @@ const choose=async (i,count,peak,sessions)=>{
 await choose(4,7,'00:00–01:00','9');
 await choose(3,30,'23:00–00:00','42');
 await choose(2,182,'14:00–15:00','214');
+await page.locator('.bar [data-page=tools]').click();
+assert((await bounds('.panel')).x>=nativeFrame.x-1,'left-side panel stays inside the composer column');
+assert.equal(await page.locator('.progress-link').count(),0,'no empty task preview on a fresh home');
+await page.keyboard.press('Escape');
+await page.locator('form').evaluate(el=>el.style.zoom='1.1');await wait();
+const scaledAction=await bounds('[data-san-action]'),scaledInput=await bounds('[data-san-glass]');
+assert(Math.abs(scaledAction.y+scaledAction.height/2-scaledInput.y-scaledInput.height/2)<1);
+assert(Math.abs(scaledInput.x+scaledInput.width-scaledAction.x-scaledAction.width/2-21*1.1)<1);
+await page.locator('form').evaluate(el=>el.style.removeProperty('zoom'));await wait();
 await showcase?.home(page);
 // Some Codex builds put a relative rail directly in the block composer root.
 // The first menu trigger has no navigation target, and the second is wrapped.
@@ -186,7 +212,7 @@ await showcase?.home(page);
       buttons.nth(0).boundingBox(),buttons.nth(1).boundingBox(),bounds('[data-san-glass]'),
       bounds('.pets'),bounds(expanded?'.home-panel':'.greeting')
     ]);
-    assert.equal(glass.height,46);
+    assert.equal(glass.height,54);
     await visible('#relative-rail [data-tooltip-overflow-target]');
     assert.equal(project.y,device.y);
     assert.equal(project.x-device.x-device.width,8);
@@ -238,12 +264,14 @@ await page.evaluate(()=>{
 });
 await wait();
 assert.equal(await page.locator('[data-san-action]').count(),0);
-assert.equal((await bounds('[data-san-glass]')).height,46);
+assert.equal((await bounds('[data-san-glass]')).height,54);
 assert(await page.evaluate(()=>window.picker.lastChild.scrollWidth>window.picker.lastChild.clientWidth &&
   window.picker.getBoundingClientRect().right<=document.querySelector('#utility').getBoundingClientRect().right+1));
 await page.locator('.greeting').click();await wait();
 await visible('.heat');
 assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
+const mobileGrid=await bounds('.grid'), mobileHeat=await bounds('.heat');
+assert(mobileGrid.y+mobileGrid.height<mobileHeat.y);
 await shot('studio-home-dark',110,715);
 await page.locator('.greeting').click();
 await page.evaluate(()=>{

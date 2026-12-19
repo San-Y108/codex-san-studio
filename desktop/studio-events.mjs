@@ -7,6 +7,9 @@ const callTypes = new Map([
   ['image_generation_call','image_generation'], ['computer_call','computer'],
   ['code_interpreter_call','code_interpreter'], ['mcp_call','mcp']
 ]);
+// Hosted tools return a terminal result on the call itself. Function and
+// custom calls can have status "completed" before their separate output arrives.
+const hostedCalls = new Set(['web_search_call','file_search_call','image_generation_call','code_interpreter_call','mcp_call']);
 // One top-level call can complete several actions. Only the event envelope and
 // the numeric result metadata are needed here, never the command or its output.
 const actionTypes = new Map([
@@ -167,7 +170,23 @@ export function createStudioEvents(id) {
       }
     } else if (type === 'response_item' && callTypes.has(p.type)) {
       const callId = p.call_id || p.id;
-      if (callId && seenCalls.has(callId)) return;
+      const hosted = hostedCalls.has(p.type) || (p.type === 'tool_search_call' && p.execution === 'server');
+      const terminal = ['failed','error'].includes(p.status) ? 'failed'
+        : ['aborted','cancelled','canceled'].includes(p.status) ? 'aborted'
+        : p.status === 'incomplete' ? 'unknown'
+        : hosted && ['completed','success'].includes(p.status) ? 'completed' : '';
+      if (callId && seenCalls.has(callId)) {
+        // Streaming hosts may emit a running and then a final call with the same id.
+        const tool = pending.get(callId);
+        if (!tool || !hosted || !terminal) return;
+        pending.delete(callId);
+        tool.status = terminal;
+        tool.doneAt = time;
+        tool.durationMs = count(p.duration_ms) ?? (time >= tool.at ? time - tool.at : null);
+        phase = pending.size ? 'tool' : 'working';
+        at = Math.max(at,time);
+        return;
+      }
       if (callId) seenCalls.add(callId);
       lastTool = toolName(p);
       tools++;
@@ -177,8 +196,10 @@ export function createStudioEvents(id) {
         turnToolCounts.set(lastTool,(turnToolCounts.get(lastTool) ?? 0)+1);
       }
       const tool = {at:time,name:lastTool,doneAt:null,durationMs:null,status:'running',turn:active?.row.turn ?? 0};
-      if (p.status === 'failed') tool.status = 'failed';
-      else if (callId) pending.set(callId,tool);
+      if (terminal) {
+        tool.status = terminal;
+        tool.durationMs = count(p.duration_ms);
+      } else if (callId) pending.set(callId,tool);
       else tool.status = 'unknown';
       newest(recentTools,tool);
       // Only structured public plan updates may carry labels. Never inspect

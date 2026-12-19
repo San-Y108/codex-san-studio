@@ -160,3 +160,28 @@ test('completed actions have independent timing, statuses and counts without ins
   assert.equal(read().recentActions[0].at,start+124);
   assert.equal(read().recentActions.at(-1).at,start+105);
 });
+
+test('hosted results are terminal while client calls await their separate outputs', () => {
+  const {event,item,read}=fixture();
+  event('task_started',{turn_id:'t'});
+  const types=['web_search_call','file_search_call','image_generation_call','code_interpreter_call','mcp_call','tool_search_call'];
+  types.forEach((type,i)=>item(type,{id:'h'+i,execution:'server',status:'completed'},i+1));
+  assert.equal(read().phase,'working');
+  assert.equal(read().tools,types.length);
+  assert(read().recentTools.every(t=>t.status==='completed' && t.durationMs===null));
+  item('function_call',{name:'exec_command',call_id:'client',status:'completed'},8);
+  item('web_search_call',{id:'search',status:'in_progress'},9);
+  item('web_search_call',{id:'search',status:'completed'},13);
+  item('web_search_call',{id:'search',status:'completed'},14);
+  assert.equal(read().phase,'tool');
+  assert.equal(read().tools,types.length+2);
+  assert.equal(read().recentTools[0].durationMs,4);
+  assert.equal(read().recentTools[1].status,'running');
+  item('function_call_output',{call_id:'client'},17);
+  item('image_generation_call',{id:'image',status:'cancelled'},18);
+  item('web_search_call',{id:'failed',status:'failed'},19);
+  assert.equal(read().phase,'working');
+  event('task_complete',{turn_id:'t'},20);
+  assert.deepEqual(read().recentTools.slice(0,2).map(t=>t.status),['failed','aborted']);
+  assert(read().recentTools.slice(2).every(t=>t.status==='completed'));
+});

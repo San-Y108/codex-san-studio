@@ -33,6 +33,7 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
   function change(name,value) {
     if(!Object.hasOwn(prefs,name))return;
     prefs[name]=value;
+    if(name==='progress' && !value)override=false;
     try {localStorage.setItem(configKey,JSON.stringify(prefs));}catch{}
     syncOptions();queue();
   }
@@ -185,14 +186,17 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
     if(!action)return;
     if(!split||blocked||!action.matches(':enabled')||!frame.contains(action))return unshift(action);
     const rect=glass.getBoundingClientRect(),from=action.getBoundingClientRect();
-    if(rect.width<350 || from.width>44 || from.height>44 || rect.height<from.height+4 || !from.width)return unshift(action);
-    const x=rect.right-(home?21:23),y=rect.bottom-(home?23:26);
+
+    // Layout rectangles use viewport pixels, CSS translations use local pixels.
+    const zoom=action.currentCSSZoom||1;
+    if(rect.width<350*zoom || from.width>44*zoom || from.height>44*zoom || rect.height<from.height+4*zoom || !from.width)return unshift(action);
+    const x=rect.right-(home?21:23)*zoom,y=rect.bottom-(home?27:26)*zoom;
     const covers=document.elementFromPoint(x,y);
     if(!covers||(!action.contains(covers)&&!glass.contains(covers))||
        (!action.contains(covers)&&covers.closest('button,a,[role=button]')))return unshift(action);
     const dx=+(parseFloat(action.style.getPropertyValue('--san-dx'))||0);
     const dy=+(parseFloat(action.style.getPropertyValue('--san-dy'))||0);
-    const nx=Math.round(x-from.left-from.width/2+dx),ny=Math.round(y-from.top-from.height/2+dy);
+    const nx=Math.round((x-from.left-from.width/2)/zoom+dx),ny=Math.round((y-from.top-from.height/2)/zoom+dy);
     if(Math.abs(nx)>120||Math.abs(ny)>120)return unshift(action);
     if(nx!==dx || ny!==dy || !action.hasAttribute('data-san-shift')){
       action.style.setProperty('--san-dx',nx+'px');action.style.setProperty('--san-dy',ny+'px');
@@ -266,7 +270,8 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
     const status=first(row,'[role=status][aria-label]');
     const waiting=Boolean(first(row,'.text-chart-green span.truncate,button.rounded-full.overflow-hidden > span.truncate,span.rounded-full.overflow-hidden > span.truncate') ||
       first(root,'[data-testid=approval-request],[data-testid=permission-request]'));
-    const marker=first(row,'[data-sidebar-indicator=working],[data-sidebar-indicator=thinking]');
+    const indicator='[data-sidebar-indicator=working],[data-sidebar-indicator=thinking]';
+    const marker=row?.matches(indicator)?row:first(row,indicator);
     const nativeThinking=Boolean(/思考|thinking|reasoning/i.test(status?.getAttribute('aria-label')||'') ||
       marker?.dataset.sidebarIndicator==='thinking'||first(root,'[data-thinking=true],[data-status=thinking]'));
     const thinking=Boolean(!home&&!waiting&&(nativeThinking||(watchStats && stats?.phase==='thinking')));
@@ -333,7 +338,7 @@ export function installStudio({ view, styles, panelStyles, current, liveQuota, o
       init=true;
       watch=new ResizeObserver(queue);
       info=makeInfo({bottom:strip,styles:panelStyles,openTools,preferences:prefs,change,closeMenus:queue,chooseSession,revealProgress});
-      progress=makeProgress();
+      progress=makeProgress({onClose:()=>{override=false;}});
       syncOptions();
       settings?.addEventListener('change',e=>{
         if(e.target.matches('[data-studio]'))change(e.target.dataset.studio,e.target.checked);
